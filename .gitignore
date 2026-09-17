@@ -1,0 +1,13 @@
+.env
+.initial-admin-password
+.venv/
+__pycache__/
+*.py[cod]
+db.sqlite3
+media/
+staticfiles/
+models/*.joblib
+models/*.json
+.pytest_cache/
+node_modules/
+static/app.css

@@ -1,0 +1,6 @@
+{% with reminder=appointment.reminder_display %}
+<div class="reminder-state">
+  <span class="pill {{ reminder.tone }}">{{ reminder.label }}</span>
+  {% if reminder.at %}<small>{{ reminder.at|date:'d/m/Y H:i' }}</small>{% endif %}
+</div>
+{% endwith %}

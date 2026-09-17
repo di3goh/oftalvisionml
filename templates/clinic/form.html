@@ -1,0 +1,29 @@
+{% extends 'clinic/base.html' %}
+{% block breadcrumb %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><a href="{% url back_url %}" class="back-link">← Volver</a><h1>{{ title }}</h1><p>Completa los datos para mantener tu consultorio organizado.</p></div></div>
+<div class="form-layout">
+  <section class="panel form-panel"><form method="post">{% csrf_token %}
+    {% if form.non_field_errors %}<div class="message error">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+      {% if field.name == 'patient' %}<small>¿Es un paciente nuevo? <a class="text-link" href="{% url 'patient_new' %}">Regístralo primero →</a></small>{% endif %}
+      {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+      {% if field.errors %}<div class="field-error">{{ field.errors|striptags }}</div>{% endif %}
+    </div>{% endfor %}
+    <div class="form-actions"><a class="button secondary" href="{% url back_url %}">Cancelar</a><button type="submit" class="button primary">{{ submit_label }}</button></div>
+  </form></section>
+  <aside class="form-help"><span class="help-symbol">✳</span><h3>Un dato útil</h3>
+    <p>Registra si el paciente asistió o faltó. Esos resultados permitirán entrenar el modelo con el historial real del consultorio.</p>
+    {% if patient and perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry %}<hr><h3>Historia clínica</h3><p>Consulta antecedentes, atenciones y citas anteriores.</p><a class="text-link mt-3" href="{% url 'patient_history' patient.pk %}">Ver historia clínica →</a>{% endif %}
+    {% if appointment %}{% with reminder=appointment.reminder_display %}
+      {% if perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry %}<hr><h3>Historia clínica</h3><a class="text-link" href="{% url 'patient_history' appointment.patient_id %}">Ver historia del paciente →</a>{% endif %}
+      <hr><h3>Recordatorio de WhatsApp</h3>
+      {% include 'clinic/_reminder_status.html' with appointment=appointment only %}
+      <p class="mt-2">{{ reminder.description }}</p>
+      {% if appointment.reminder_error %}<p class="mt-2">Detalle del error: {{ appointment.reminder_error }}</p>
+        <form method="post" action="{% url 'reminder_retry' appointment.pk %}" class="mt-4">{% csrf_token %}<button class="button secondary" type="submit">Reintentar recordatorio</button></form>
+      {% endif %}
+    {% endwith %}{% endif %}
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends 'clinic/base.html' %}
+{% block breadcrumb %}Predicciones{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <span class="eyebrow green">ANÁLISIS DE ASISTENCIA</span><h1>Predicciones</h1>
+  <p>Detecta citas que podrían necesitar una confirmación adicional.</p>
+</div></div>
+<div class="prediction-grid">
+  <section class="panel upload-panel">
+    <div class="upload-icon">✦</div><h2>Analizar un archivo</h2>
+    <p>Sube una tabla con citas. Aceptamos CSV, Excel (.xlsx) y PDF con tabla de texto.</p>
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      {% if form.non_field_errors %}<div class="message error">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="upload-input" id="upload-zone">{{ form.file }}<label for="{{ form.file.id_for_label }}"><span class="upload-glyph">↥</span><strong id="upload-file-name">Selecciona o arrastra tu archivo aquí</strong><small>CSV, Excel o PDF · Máximo 5 MB y 200 filas</small></label></div>
+      {% if form.file.errors %}<div class="field-error">{{ form.file.errors|striptags }}</div>{% endif %}
+      <button class="button primary full" type="submit">Analizar citas →</button>
+    </form>
+    <div class="template-hint"><strong>Columnas necesarias</strong>
+      <code>nombre, fecha_cita, fecha_reserva, faltas_previas, visitas_previas</code>
+      <small>Fechas: AAAA-MM-DD HH:MM. Los PDF escaneados requieren OCR previo.</small>
+    </div>
+  </section>
+  <aside class="model-card"><span class="eyebrow">ESTADO DEL MODELO</span>
+    {% if info %}
+      <h3>{% if info.source == 'demo_sintetico' %}Modelo de demostración{% else %}Modelo con datos reales{% endif %}</h3>
+      <p>{% if info.source == 'demo_sintetico' %}Entrenado con datos sintéticos. Sus porcentajes ilustran el flujo y no están validados para decisiones reales.{% else %}Entrenado con historial de citas. Revisa su rendimiento antes de usar las probabilidades operativamente.{% endif %}</p>
+      <div class="model-metrics"><div><strong>{{ info.sample_count }}</strong><small>citas de entrenamiento</small></div><div><strong>{{ info.roc_auc|floatformat:2 }}</strong><small>AUC de prueba</small></div></div>
+      <small>Las señales describen los datos de entrada; no son causas clínicas.</small>
+    {% else %}
+      <h3>Modelo pendiente</h3><p>Entrena el modelo con historial etiquetado para activar la predicción.</p>
+    {% endif %}
+    <form method="post" action="{% url 'train_from_history' %}" class="train-form">{% csrf_token %}<button class="button secondary full" type="submit">Entrenar con mis citas →</button></form>
+    <small>Requiere 50 citas terminadas y al menos 10 asistencias y 10 ausencias.</small>
+  </aside>
+</div>
+{% if results %}
+<section class="panel results-panel">
+  <div class="panel-head"><div><span class="eyebrow green">RESULTADOS</span><h2>{{ results|length }} citas analizadas</h2></div>
+    <a class="button secondary" href="{% url 'predictions_download' %}">↓ Descargar CSV</a></div>
+  <div class="table-scroll"><table><thead><tr><th>Paciente / fila</th><th>Fecha</th><th>Riesgo de faltar</th><th>Señales observadas</th></tr></thead><tbody>
+    {% for row in results %}<tr><td><strong>{{ row.name }}</strong></td><td>{{ row.date|default:'—' }}</td>
+      <td>{% if row.error %}<span class="pill danger">Error</span>{% else %}<span class="risk-value">{{ row.probability }}%</span> <span class="pill {% if row.level == 'Alto' %}danger{% elif row.level == 'Medio' %}warning{% else %}success{% endif %}">{{ row.level }}</span>{% endif %}</td>
+      <td>{% if row.error %}{{ row.error }}{% else %}{{ row.signals }}{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+<script>
+  const input = document.getElementById('{{ form.file.id_for_label }}');
+  const zone = document.getElementById('upload-zone');
+  const name = document.getElementById('upload-file-name');
+  input?.addEventListener('change', () => { name.textContent = input.files?.[0]?.name || 'Selecciona o arrastra tu archivo aquí'; });
+  ['dragenter', 'dragover'].forEach(type => zone?.addEventListener(type, event => { event.preventDefault(); zone.classList.add('dragging'); }));
+  ['dragleave', 'drop'].forEach(type => zone?.addEventListener(type, event => { event.preventDefault(); zone.classList.remove('dragging'); }));
+  zone?.addEventListener('drop', event => { if (event.dataTransfer?.files?.length) { input.files = event.dataTransfer.files; name.textContent = input.files[0].name; } });
+</script>
+{% endblock %}

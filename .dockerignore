@@ -1,0 +1,11 @@
+.env
+.initial-admin-password
+.git
+.venv
+db.sqlite3
+media
+staticfiles
+models/*.joblib
+models/*.json
+__pycache__
+node_modules

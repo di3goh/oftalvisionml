@@ -1,0 +1,148 @@
+from django.conf import settings
+from datetime import timedelta
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
+from django.db import models
+from django.utils import timezone
+
+phone_validator = RegexValidator(r"^\+[1-9]\d{7,14}$", "Use formato internacional, por ejemplo +51987654321.")
+
+class Patient(models.Model):
+    full_name = models.CharField("nombre completo", max_length=160)
+    phone = models.CharField("WhatsApp", max_length=16, blank=True, validators=[phone_validator])
+    whatsapp_opt_in = models.BooleanField("aceptó recordatorios por WhatsApp", default=False)
+    notes = models.TextField("notas administrativas", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["full_name"]
+
+    def __str__(self):
+        return self.full_name
+
+class Appointment(models.Model):
+    SCHEDULED = "scheduled"
+    ATTENDED = "attended"
+    MISSED = "missed"
+    CANCELLED = "cancelled"
+    STATUS_CHOICES = [(SCHEDULED, "Programada"), (ATTENDED, "Asistió"), (MISSED, "No asistió"), (CANCELLED, "Cancelada")]
+    patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="appointments")
+    starts_at = models.DateTimeField("fecha y hora")
+    booked_at = models.DateTimeField("fecha de reserva", default=timezone.now)
+    status = models.CharField("estado", max_length=12, choices=STATUS_CHOICES, default=SCHEDULED)
+    reason = models.CharField("motivo breve", max_length=160, blank=True)
+    risk_probability = models.FloatField(null=True, blank=True)
+    risk_source = models.CharField(max_length=20, blank=True)
+    reminder_sent_at = models.DateTimeField(null=True, blank=True)
+    reminder_message_id = models.CharField(max_length=150, blank=True)
+    reminder_error = models.CharField(max_length=250, blank=True)
+    reminder_attempts = models.PositiveSmallIntegerField(default=0)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["starts_at"]
+        indexes = [models.Index(fields=["status", "starts_at"], name="clinic_appo_status_2d3472_idx")]
+        constraints = [models.UniqueConstraint(fields=["starts_at"], condition=models.Q(status="scheduled"), name="one_scheduled_appointment_per_start")]
+
+    def __str__(self):
+        return f"{self.patient} · {self.starts_at:%Y-%m-%d %H:%M}"
+
+    def clean(self):
+        if not self.pk or not ClinicalEntry.objects.filter(appointment_id=self.pk).exists():
+            return
+        previous = Appointment.objects.get(pk=self.pk)
+        errors = {}
+        if self.patient_id and self.patient_id != previous.patient_id:
+            errors["patient"] = "Esta cita ya tiene registros clínicos y no puede cambiar de paciente."
+        if self.status in (self.CANCELLED, self.MISSED):
+            errors["status"] = "Esta cita ya tiene registros clínicos; no puede marcarse como cancelada o no asistida."
+        if self.starts_at and self.starts_at > timezone.now() + timedelta(minutes=5):
+            errors["starts_at"] = "Una cita con atención registrada no puede moverse al futuro."
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def risk_percent(self):
+        return round(self.risk_probability * 100) if self.risk_probability is not None else None
+
+    @property
+    def reminder_display(self):
+        from .reminders import reminder_display
+        return reminder_display(self)
+
+class BookingConversation(models.Model):
+    phone = models.CharField(max_length=16, unique=True, validators=[phone_validator])
+    step = models.CharField(max_length=20, default="idle")
+    full_name = models.CharField(max_length=160, blank=True)
+    requested_date = models.DateField(null=True, blank=True)
+    starts_at = models.DateTimeField(null=True, blank=True)
+    reminder_consent = models.BooleanField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+class InboundWhatsAppMessage(models.Model):
+    message_id = models.CharField(max_length=150, unique=True)
+    conversation = models.ForeignKey(BookingConversation, on_delete=models.CASCADE)
+    reply_attempted_at = models.DateTimeField(null=True, blank=True)
+    reply_accepted_at = models.DateTimeField(null=True, blank=True)
+    reply_error = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class MedicalHistory(models.Model):
+    patient = models.OneToOneField(Patient, on_delete=models.PROTECT, related_name="medical_history")
+    general_history = models.TextField("antecedentes personales", blank=True, max_length=3000)
+    ocular_history = models.TextField("antecedentes oculares", blank=True, max_length=3000)
+    family_history = models.TextField("antecedentes familiares", blank=True, max_length=3000)
+    allergies = models.TextField("alergias", blank=True, max_length=2000)
+    medications = models.TextField("medicación actual", blank=True, max_length=2000)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                   related_name="updated_medical_histories")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "historia clínica"
+        verbose_name_plural = "historias clínicas"
+        default_permissions = ("add", "change", "view")
+
+
+class ClinicalEntry(models.Model):
+    VISIT = "visit"
+    ADDENDUM = "addendum"
+    PLAIN = "plain"
+    MARKDOWN = "markdown"
+    KIND_CHOICES = [(VISIT, "Atención"), (ADDENDUM, "Aclaración")]
+    patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="clinical_entries")
+    appointment = models.ForeignKey(Appointment, null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="clinical_entries", verbose_name="cita asociada")
+    occurred_at = models.DateTimeField("fecha y hora de atención")
+    kind = models.CharField("tipo de registro", max_length=12, choices=KIND_CHOICES, default=VISIT)
+    professional_name = models.CharField("profesional tratante", max_length=160, blank=True)
+    reason = models.TextField("nota clínica", max_length=12000)
+    note_format = models.CharField(max_length=8, choices=[(PLAIN, "Texto"), (MARKDOWN, "Markdown")], default=PLAIN)
+    findings = models.TextField("evaluación y hallazgos", blank=True, max_length=3000)
+    assessment = models.TextField("impresión clínica", blank=True, max_length=3000)
+    plan = models.TextField("plan e indicaciones", blank=True, max_length=3000)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                   related_name="created_clinical_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-occurred_at", "-pk"]
+        verbose_name = "entrada clínica"
+        verbose_name_plural = "entradas clínicas"
+        default_permissions = ("add", "view")
+
+    def clean(self):
+        errors = {}
+        if self.occurred_at and self.occurred_at > timezone.now() + timedelta(minutes=5):
+            errors["occurred_at"] = "La atención no puede tener una fecha futura."
+        if self.appointment_id:
+            if self.patient_id and self.appointment.patient_id != self.patient_id:
+                errors["appointment"] = "La cita debe pertenecer a este paciente."
+            elif self.appointment.status in (Appointment.CANCELLED, Appointment.MISSED):
+                errors["appointment"] = "No se puede asociar una atención a una cita cancelada o no asistida."
+            elif self.appointment.starts_at > timezone.now() + timedelta(minutes=5):
+                errors["appointment"] = "La cita aún no ha ocurrido."
+        if errors:
+            raise ValidationError(errors)

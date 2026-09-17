@@ -1,0 +1,54 @@
+{% extends 'clinic/base.html' %}
+{% load static %}
+{% block title %}{{ title }}{% endblock %}
+{% block breadcrumb %}Historia clínica{% endblock %}
+{% block content %}
+<div class="page-head"><div><a class="back-link" href="{% url 'patient_history' patient.pk %}">← Historia clínica</a><span class="eyebrow green">{{ patient.full_name }}</span><h1>{{ title }}</h1>
+<p>{% if clinical_entry_form %}Escribe la atención completa en una sola nota. Quedará fechada en el historial.{% else %}Actualiza los datos relevantes para próximas consultas.{% endif %}</p></div></div>
+<div class="form-layout">
+  <section class="panel form-panel"><form method="post" {% if clinical_entry_form %}id="clinical-entry-form" data-preview-url="{% url 'clinical_entry_preview' patient.pk %}"{% endif %}>{% csrf_token %}
+    {% if form.non_field_errors %}<div class="message error">{{ form.non_field_errors }}</div>{% endif %}
+    {% if clinical_entry_form %}
+      <div class="field"><label for="{{ form.reason.id_for_label }}">Nota clínica</label>
+        <div class="clinical-editor" data-clinical-editor>
+          <div class="clinical-toolbar" role="toolbar" aria-label="Formato de la nota">
+            <button type="button" data-format="heading" aria-label="Título" title="Título">Título</button>
+            <button type="button" data-format="bold" aria-label="Negrita" title="Negrita"><strong>N</strong></button>
+            <button type="button" data-format="italic" aria-label="Cursiva" title="Cursiva"><em>C</em></button>
+            <button type="button" data-format="bullets" aria-label="Lista con viñetas" title="Lista con viñetas">☰ Lista</button>
+            <button type="button" data-format="numbers" aria-label="Lista numerada" title="Lista numerada">1. Lista</button>
+            <button type="button" data-format="quote" aria-label="Cita" title="Cita">❝ Cita</button>
+          </div>
+          <div class="clinical-editor-tabs" role="group" aria-label="Modo del editor">
+            <button type="button" class="active" data-editor-tab="write" aria-pressed="true">Escribir</button>
+            <button type="button" data-editor-tab="preview" aria-pressed="false">Vista previa</button>
+          </div>
+          <div data-editor-write>{{ form.reason }}</div>
+          <div class="clinical-preview clinical-note" data-editor-preview hidden aria-live="polite"></div>
+        </div>
+        {% if form.reason.help_text %}<small>{{ form.reason.help_text }}</small>{% endif %}
+        {% if form.reason.errors %}<div class="field-error">{{ form.reason.errors|striptags }}</div>{% endif %}
+      </div>
+      <details class="clinical-details" {% if form.kind.errors or form.appointment.errors or form.occurred_at.errors or form.professional_name.errors %}open{% endif %}>
+        <summary>Datos de la atención <span>Tipo, cita, fecha y profesional</span></summary>
+        <div class="clinical-meta">
+          <div class="field"><label for="{{ form.kind.id_for_label }}">{{ form.kind.label }}</label>{{ form.kind }}{% if form.kind.errors %}<div class="field-error">{{ form.kind.errors|striptags }}</div>{% endif %}</div>
+          <div class="field"><label for="{{ form.appointment.id_for_label }}">{{ form.appointment.label }}</label>{{ form.appointment }}<small>Si la atención no tiene una cita registrada, deja “Sin cita asociada”.</small>{% if form.appointment.errors %}<div class="field-error">{{ form.appointment.errors|striptags }}</div>{% endif %}</div>
+          <div class="field"><label for="id_occurred_at_0">{{ form.occurred_at.label }}</label><div class="clinical-datetime">{{ form.occurred_at }}</div>{% if form.occurred_at.errors %}<div class="field-error">{{ form.occurred_at.errors|striptags }}</div>{% endif %}</div>
+          <div class="field"><label for="{{ form.professional_name.id_for_label }}">{{ form.professional_name.label }}</label>{{ form.professional_name }}{% if form.professional_name.errors %}<div class="field-error">{{ form.professional_name.errors|striptags }}</div>{% endif %}</div>
+        </div>
+      </details>
+    {% else %}
+      {% for field in form %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+        {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+        {% if field.errors %}<div class="field-error">{{ field.errors|striptags }}</div>{% endif %}
+      </div>{% endfor %}
+    {% endif %}
+    <div class="form-actions"><a class="button secondary" href="{% url 'patient_history' patient.pk %}">Cancelar</a><button class="button primary" type="submit">{{ submit_label }}</button></div>
+  </form></section>
+  <aside class="form-help"><span class="help-symbol">✳</span><h3>Registro clínico</h3>
+    <p>{% if clinical_entry_form %}Usa los botones para dar formato a la nota. Si después necesitas corregirla, añade una aclaración: la nota anterior permanecerá visible.{% else %}Estas notas son clínicas. Los datos de contacto y recordatorios se editan en la ficha del paciente.{% endif %}</p>
+  </aside>
+</div>
+{% if clinical_entry_form %}<script src="{% static 'clinical-editor.js' %}" defer></script>{% endif %}
+{% endblock %}
