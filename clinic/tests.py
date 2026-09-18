@@ -1,17 +1,20 @@
 from datetime import datetime, timedelta
 from datetime import date
+from decimal import Decimal
 from io import BytesIO
+import tempfile
 from unittest.mock import patch
 import requests
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook
 from .importers import parse_row, read_rows
-from .models import Appointment, ClinicalEntry, Patient
+from .models import ActivityLog, Appointment, ClinicalDocument, ClinicalEntry, Patient, PrintJob, RevenueEntry
+from .clinical_documents import build_pdf
 from .reminders import reminder_display
 from .whatsapp import send_reminder
 
@@ -22,9 +25,10 @@ class ClinicFlowTests(TestCase):
     def test_private_pages_require_login_and_create_appointment(self):
         self.assertEqual(self.client.get(reverse("dashboard")).status_code, 302)
         self.client.force_login(self.user)
-        response = self.client.post(reverse("patient_new"), {"full_name": "Ana Prueba", "phone": "+51987654321", "whatsapp_opt_in": "on"})
+        response = self.client.post(reverse("patient_new"), {"full_name": "Ana Prueba", "dni": "12345678", "age": "35", "district": "Lima", "phone_country": "+51", "phone": "987654321", "whatsapp_opt_in": "on"})
         self.assertEqual(response.status_code, 302)
         patient = Patient.objects.get(full_name="Ana Prueba")
+        self.assertEqual(patient.phone, "+51987654321")
         date = timezone.localtime(timezone.now() + timedelta(days=3)).replace(hour=10, minute=0)
         response = self.client.post(reverse("appointment_new"), {
             "patient": patient.pk, "starts_at_0": date.strftime("%Y-%m-%d"), "starts_at_1": "10:00",
@@ -63,7 +67,10 @@ class ClinicFlowTests(TestCase):
         self.assertEqual(response.context["selected_day"], date(2026, 10, 7))
         self.assertEqual(response.context["previous_week"], date(2026, 9, 30))
         self.assertEqual(response.context["next_week"], date(2026, 10, 14))
+        self.assertEqual(len(response.context["chart_days"]), 7)
+        self.assertEqual(response.context["week_missed_rate"], 0)
         self.assertContains(response, "Agenda de citas")
+        self.assertContains(response, "Resumen de citas")
 
     @patch.dict("os.environ", {"REMINDER_HOURS_BEFORE": "24"})
     def test_reminder_schedule_and_admin_status(self):
@@ -379,6 +386,86 @@ class WhatsAppBookingBotTests(TestCase):
         self.assertEqual(response.status_code, 200)
         configure.assert_called_once_with()
 
+class AdministrationModulesTests(TestCase):
+    def setUp(self):
+        self.media_directory = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_directory.name)
+        self.media_override.enable()
+        self.addCleanup(self.media_override.disable)
+        self.addCleanup(self.media_directory.cleanup)
+        self.regular = get_user_model().objects.create_user("regular", password="StrongTestPass486!")
+        self.admin = get_user_model().objects.create_superuser("operations", "operations@example.test", "StrongTestPass486!")
+
+    def test_modules_require_explicit_permissions(self):
+        self.client.force_login(self.regular)
+        for name in ("print_queue", "print_job_new", "revenue_entries", "revenue_entry_new", "activity_logs"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 403)
+
+    def test_print_queue_validates_pdf_and_tracks_state(self):
+        self.client.force_login(self.admin)
+        invalid = SimpleUploadedFile("not-a-pdf.pdf", b"not a pdf", content_type="application/pdf")
+        response = self.client.post(reverse("print_job_new"), {
+            "title": "Documento de prueba", "target_floor": "3", "document": invalid,
+        })
+        self.assertContains(response, "PDF válido")
+        valid = SimpleUploadedFile("document.pdf", b"%PDF-1.4\n%%EOF", content_type="application/pdf")
+        response = self.client.post(reverse("print_job_new"), {
+            "title": "Documento de prueba", "target_floor": "3", "document": valid,
+        })
+        self.assertRedirects(response, reverse("print_queue"))
+        job = PrintJob.objects.get()
+        self.assertEqual(job.status, PrintJob.PENDING)
+        self.client.post(reverse("print_job_action", args=[job.pk]), {"action": "start"})
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.PRINTING)
+        self.client.post(reverse("print_job_action", args=[job.pk]), {"action": "complete"})
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.PRINTED)
+        self.assertGreaterEqual(ActivityLog.objects.filter(object_type="printjob").count(), 3)
+
+    def test_revenue_entry_is_recorded_and_audited(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse("revenue_entry_new"), {
+            "occurred_on": "2026-09-18", "concept": "Consulta", "amount": "120.50",
+            "payment_method": RevenueEntry.CASH,
+        })
+        self.assertRedirects(response, reverse("revenue_entries"))
+        self.assertEqual(RevenueEntry.objects.get().amount, Decimal("120.50"))
+        self.assertContains(self.client.get(reverse("activity_logs")), "Ingreso registrado")
+
+    def test_clinical_document_pdf_has_valid_pdf_header(self):
+        patient = Patient(full_name="Paciente PDF")
+        document = ClinicalDocument(
+            document_number="DOC-000001", patient=patient, document_type=ClinicalDocument.EXAMS,
+            payload={"exam_type": "OCT macular", "indication": "Control de mácula", "priority": "Normal"},
+            created_by=self.admin,
+        )
+        self.assertTrue(build_pdf(document).startswith(b"%PDF-"))
+
+    def test_clinical_document_can_be_generated_and_sent_to_print_queue(self):
+        self.client.force_login(self.admin)
+        patient = Patient.objects.create(full_name="Paciente Documento")
+        appointment = Appointment.objects.create(
+            patient=patient, starts_at=timezone.now(), reason="Control oftalmolÃ³gico"
+        )
+        response = self.client.post(reverse("clinical_documents", args=[appointment.pk]), {
+            "document_type": ClinicalDocument.EXAMS,
+            "exam_type": "OCT macular",
+            "priority": "Normal",
+            "indication": "Control de mÃ¡cula",
+            "observations": "Comparar con estudio previo.",
+            "action": "send",
+            "target_floor": "3",
+        })
+        self.assertRedirects(response, reverse("print_queue"))
+        document = ClinicalDocument.objects.get(appointment=appointment)
+        self.assertEqual(document.status, ClinicalDocument.SENT_TO_PRINT)
+        self.assertTrue(document.pdf.read().startswith(b"%PDF-"))
+        job = PrintJob.objects.get()
+        self.assertEqual(job.target_floor, 3)
+        self.assertTrue(job.document.read().startswith(b"%PDF-"))
+
+
 class MedicalHistoryFlowTests(TestCase):
     def setUp(self):
         self.patient = Patient.objects.create(full_name="Paciente Alfa")
@@ -399,7 +486,8 @@ class MedicalHistoryFlowTests(TestCase):
         return data
 
     def test_clinical_pages_require_explicit_permissions_and_hide_links(self):
-        urls = [reverse("patient_history", args=[self.patient.pk]),
+        urls = [reverse("clinical_histories"),
+                reverse("patient_history", args=[self.patient.pk]),
                 reverse("patient_history_edit", args=[self.patient.pk]),
                 reverse("clinical_entry_new", args=[self.patient.pk]),
                 reverse("clinical_entry_preview", args=[self.patient.pk])]
@@ -412,6 +500,13 @@ class MedicalHistoryFlowTests(TestCase):
         self.assertNotContains(self.client.get(reverse("patients")), "Historia clínica →")
         self.assertNotContains(self.client.get(reverse("appointments")), "Historia →")
         self.assertEqual(self.client.get(reverse("patient_edit", args=[self.patient.pk])).status_code, 200)
+
+    def test_clinical_history_directory_searches_registered_patients(self):
+        self.client.force_login(self.clinician)
+        response = self.client.get(reverse("clinical_histories"), {"q": "Alfa"})
+        self.assertContains(response, "Paciente Alfa")
+        self.assertNotContains(response, "Paciente Beta")
+        self.assertContains(response, reverse("patient_history", args=[self.patient.pk]))
 
     def test_background_and_multiple_visits_appear_in_patient_history(self):
         self.client.force_login(self.clinician)

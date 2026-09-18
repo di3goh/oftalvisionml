@@ -6,6 +6,10 @@ El usuario inicia sesión en `/ingresar/`; las vistas del panel requieren autent
 
 ## Pacientes y citas
 
+## Documentos clínicos
+
+En `/citas/<id>/documentos-clinicos/`, el profesional crea una receta de exámenes, medicamentos u óptica. Guardar borrador conserva los datos; generar crea un PDF privado asociado a la cita; enviar genera el PDF si hace falta y lo copia a la cola del piso elegido. El personal del piso toma y confirma manualmente la impresión.
+
 1. Crear un paciente con nombre; para recordatorios, guardar teléfono con prefijo internacional (`+...`) y marcar consentimiento explícito.
 2. Crear una cita asociada. La fecha/hora se valida y el formulario impide dos citas `scheduled` en la misma hora.
 3. Al guardar una cita, calcular riesgo solo si existe un modelo. Si no existe, dejar el riesgo vacío; nunca inventar un porcentaje.
@@ -15,6 +19,8 @@ El usuario inicia sesión en `/ingresar/`; las vistas del panel requieren autent
 El listado de citas y la búsqueda de la cabecera permiten buscar por nombre o teléfono del paciente y filtrar por estado. El listado de pacientes permite buscar por nombre o teléfono. En ambos, cada palabra escrita debe aparecer en el nombre o teléfono de la misma persona, aunque las palabras no estén juntas ni en el mismo orden; la búsqueda ignora mayúsculas. Las vistas limitan los listados iniciales a 100 registros; no lo describas como paginación. El calendario del resumen permite navegar por semanas manteniendo el día seleccionado.
 
 ## Historia clínica por paciente
+
+El menú incluye un directorio de Historias clínicas, protegido por permisos, que permite buscar pacientes registrados por nombre o teléfono antes de abrir su ficha.
 
 Desde Pacientes o Citas, el personal con permisos clínicos abre la historia de una persona. La pantalla reúne antecedentes, atenciones documentadas y todas sus citas, incluso cuando todavía no tienen nota clínica. Los antecedentes se completan o actualizan en un formulario separado de los datos de contacto. Cada atención se registra como una entrada nueva con fecha, profesional y una sola nota Markdown para motivo, hallazgos, impresión e indicaciones; puede vincularse a una cita anterior de ese mismo paciente o quedar como consulta histórica sin cita en el sistema. El editor ofrece botones de formato y una vista previa. Fecha, profesional, tipo de entrada y cita están en un panel desplegable. Una aclaración es otra entrada fechada; las anteriores siguen visibles. Las entradas previas con campos separados conservan esos datos y se muestran como texto normal.
 
@@ -33,6 +39,14 @@ Hay tres caminos distintos:
 Entrenar requiere ≥50 citas y ≥10 de cada clase. Para datos reales se separa cronológicamente el último 25 % como prueba; se exige que ambos periodos contengan ambas clases. Los metadatos registran AUC, puntuación Brier, tasa base, tamaño y fuente. Antes de usar probabilidades operativamente, validar con datos recientes y revisar calibración, sesgos y deriva; no se usa para negar atención.
 
 La carga para predecir acepta `.csv`, `.xlsx` y `.pdf` con tabla de texto; columnas: `nombre, fecha_cita, fecha_reserva, faltas_previas, visitas_previas`. Máximo 5 MB, 200 filas y 10 páginas PDF. Los PDF escaneados necesitan OCR previo. Cada fila inválida produce error visible; la carga no crea pacientes ni citas. Los resultados pueden descargarse como CSV y se guardan temporalmente en la sesión para esa descarga; no se conserva el archivo original.
+
+## Impresiones, ingresos y auditoría
+
+Un usuario autorizado carga un PDF de hasta 10 MB, elige uno de los tres pisos y lo añade a la cola. El personal del piso descarga el documento, toma el trabajo y lo marca como impreso o con error. Una reimpresión devuelve el mismo documento a pendiente y aumenta su contador; todas estas acciones quedan auditadas. La aplicación no se conecta directamente a las impresoras ni garantiza que un PDF descargado haya salido físicamente hasta que el usuario lo confirme.
+
+Facturación es un registro interno de ingresos con fecha, concepto, importe en soles, medio de pago y paciente opcional. No emite comprobantes electrónicos, no calcula impuestos y no reemplaza un sistema contable o integración SUNAT. Las entradas no tienen eliminación desde la interfaz.
+
+El registro de actividades muestra acciones relevantes de pacientes, citas, historias clínicas, impresiones e ingresos. No almacena contraseñas, contenido de documentos ni texto de notas clínicas. Solo usuarios con el permiso de auditoría pueden consultarlo.
 
 ## WhatsApp y recordatorios
 

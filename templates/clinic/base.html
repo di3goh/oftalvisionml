@@ -25,21 +25,30 @@
   <symbol id="icon-arrow-up" viewBox="0 0 24 24"><path d="M5 17 17 5M8 5h9v9"/></symbol>
   <symbol id="icon-logout" viewBox="0 0 24 24"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M15 7l5 5-5 5M20 12H9"/></symbol>
   <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="icon-history" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM17 8h5M19.5 5.5v5"/></symbol>
+  <symbol id="icon-printer" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/><path d="M18 12h.01"/></symbol>
+  <symbol id="icon-invoice" viewBox="0 0 24 24"><path d="M6 2h9l4 4v16H6zM14 2v5h5M9 12h7M9 16h7"/></symbol>
+  <symbol id="icon-activity" viewBox="0 0 24 24"><path d="M12 8v5l3 2M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></symbol>
+  <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 2 5.4M20 4v7h-7"/></symbol>
 </svg>
 {% if user.is_authenticated %}
 <div class="app-shell">
   <aside class="sidebar" id="sidebar">
-    <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">◉</span><span>Oftalvista<small>GESTIÓN CLÍNICA</small></span></a>
+    <a class="brand" href="{% url 'dashboard' %}" aria-label="Oftalvista: ir al resumen"><img class="brand-logo" src="{% static 'oftalvista-logo.png' %}" alt="Oftalvista, centro oftalmológico"></a>
     <div class="nav-caption">MENÚ PRINCIPAL</div>
     <nav aria-label="Navegación principal">
       <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"><svg class="nav-icon"><use href="#icon-grid"/></svg> Resumen</a>
       <a href="{% url 'appointments' %}" class="{% if 'appointment' in request.resolver_match.url_name or request.resolver_match.url_name == 'reminder_retry' %}active{% endif %}"><svg class="nav-icon"><use href="#icon-calendar"/></svg> Citas</a>
-      <a href="{% url 'patients' %}" class="{% if 'patient' in request.resolver_match.url_name or request.resolver_match.url_name == 'clinical_entry_new' %}active{% endif %}"><svg class="nav-icon"><use href="#icon-users"/></svg> Pacientes</a>
+      <a href="{% url 'patients' %}" class="{% if request.resolver_match.url_name == 'patients' or request.resolver_match.url_name == 'patient_new' or request.resolver_match.url_name == 'patient_edit' %}active{% endif %}"><svg class="nav-icon"><use href="#icon-users"/></svg> Pacientes</a>
+      {% if perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry %}<a href="{% url 'clinical_histories' %}" class="{% if request.resolver_match.url_name == 'clinical_histories' or request.resolver_match.url_name == 'patient_history' or request.resolver_match.url_name == 'patient_history_edit' or request.resolver_match.url_name == 'clinical_entry_new' %}active{% endif %}"><svg class="nav-icon"><use href="#icon-history"/></svg> Historias clínicas</a>{% endif %}
+      {% if perms.clinic.view_printjob %}<a href="{% url 'print_queue' %}" class="{% if 'print_job' in request.resolver_match.url_name or request.resolver_match.url_name == 'print_queue' %}active{% endif %}"><svg class="nav-icon"><use href="#icon-printer"/></svg> Impresiones</a>{% endif %}
       <div class="nav-caption section">HERRAMIENTAS</div>
       <a href="{% url 'predictions' %}" class="{% if 'prediction' in request.resolver_match.url_name or request.resolver_match.url_name == 'train_from_history' %}active{% endif %}"><svg class="nav-icon"><use href="#icon-sparkles"/></svg> Predicciones</a>
       <a href="{% url 'whatsapp_connection' %}" class="{% if request.resolver_match.url_name == 'whatsapp_connection' %}active{% endif %}"><svg class="nav-icon"><use href="#icon-message"/></svg> WhatsApp</a>
+      <div class="nav-caption section">ADMINISTRACIÓN</div>
+      {% if perms.clinic.view_revenueentry %}<a href="{% url 'revenue_entries' %}" class="{% if 'revenue' in request.resolver_match.url_name %}active{% endif %}"><svg class="nav-icon"><use href="#icon-invoice"/></svg> Facturación</a>{% endif %}
+      {% if perms.clinic.view_activitylog %}<a href="{% url 'activity_logs' %}" class="{% if request.resolver_match.url_name == 'activity_logs' %}active{% endif %}"><svg class="nav-icon"><use href="#icon-activity"/></svg> Registro de actividades</a>{% endif %}
     </nav>
-    <div class="sidebar-note"><span class="note-symbol">✦</span><strong>Una agenda más clara</strong><p>Organiza cada cita y mantén cerca lo que necesita atención.</p></div>
     <div class="sidebar-bottom"><div class="avatar">{{ user.username|first|upper }}</div><div class="user-info"><strong>{{ user.get_full_name|default:user.username }}</strong><small>Cuenta interna</small></div>
       <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button title="Cerrar sesión" aria-label="Cerrar sesión" class="logout"><svg><use href="#icon-logout"/></svg></button></form></div>
   </aside>
@@ -58,4 +67,5 @@
   document.getElementById('menu-toggle')?.addEventListener('click', () => sidebar.classList.toggle('open'));
   document.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); document.getElementById('global-search')?.focus(); } });
 </script>
+{% block scripts %}{% endblock %}
 </body></html>

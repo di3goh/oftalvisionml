@@ -7,19 +7,26 @@ import re
 from datetime import date, timedelta
 import requests
 from django.contrib import messages
+from django.core.files.base import ContentFile
 from django.contrib.auth.decorators import login_required, permission_required
-from django.db.models import Q
-from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
+from django.db.models import Count, Q
+from django.db.models import Sum
+from django.db import transaction
+from django.http import FileResponse, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.cache import never_cache
-from .forms import AppointmentForm, ClinicalEntryForm, MedicalHistoryForm, PatientForm, UploadForm
+from .forms import (AppointmentForm, ClinicalEntryForm, MedicalHistoryForm, PatientForm, PrintJobForm,
+                    RevenueEntryForm, UploadForm)
 from .clinical_text import render_clinical_markdown
 from .importers import parse_row, read_rows
 from .ml import appointment_prediction, features, model_info, predict, train
-from .models import Appointment, ClinicalEntry, MedicalHistory, Patient, BookingConversation, InboundWhatsAppMessage
+from .models import (ActivityLog, Appointment, ClinicalDocument, ClinicalEntry, MedicalHistory, Patient, PrintJob, RevenueEntry,
+                     BookingConversation, InboundWhatsAppMessage)
+from .audit import log_activity
+from .clinical_documents import attach_pdf
 from .booking_bot import bot_hours, process_message
 from .whatsapp import WhatsAppConfigurationError, connection, connect, configure_webhook, send_text, webhook_status
 
@@ -51,7 +58,30 @@ def dashboard(request):
     month_results = Appointment.objects.filter(starts_at__year=today.year, starts_at__month=today.month,
                                                status__in=[Appointment.ATTENDED, Appointment.MISSED])
     completed = month_results.count()
-    info = model_info()
+    week_end = week_start + timedelta(days=6)
+    grouped_week = {
+        (row["starts_at__date"], row["status"]): row["total"]
+        for row in (Appointment.objects.filter(starts_at__date__range=(week_start, week_end))
+                    .values("starts_at__date", "status").annotate(total=Count("id")))
+    }
+    chart_days = []
+    chart_max = 1
+    for day in week_days:
+        counts = {
+            "scheduled": grouped_week.get((day["date"], Appointment.SCHEDULED), 0),
+            "attended": grouped_week.get((day["date"], Appointment.ATTENDED), 0),
+            "missed": grouped_week.get((day["date"], Appointment.MISSED), 0),
+        }
+        chart_max = max(chart_max, *counts.values())
+        chart_days.append({"date": day["date"], **counts})
+    for day in chart_days:
+        day["scheduled_height"] = round(day["scheduled"] / chart_max * 100)
+        day["attended_height"] = round(day["attended"] / chart_max * 100)
+        day["missed_height"] = round(day["missed"] / chart_max * 100)
+    week_attended = sum(grouped_week.get((day["date"], Appointment.ATTENDED), 0) for day in week_days)
+    week_cancelled = sum(grouped_week.get((day["date"], Appointment.CANCELLED), 0) for day in week_days)
+    week_missed = sum(grouped_week.get((day["date"], Appointment.MISSED), 0) for day in week_days)
+    week_finished = week_attended + week_missed
     context = {
         "today": today, "selected_day": selected_day, "week_days": week_days,
         "previous_week": selected_day - timedelta(days=7), "next_week": selected_day + timedelta(days=7),
@@ -61,9 +91,10 @@ def dashboard(request):
         "patient_count": Patient.objects.count(),
         "missed_rate": round(month_results.filter(status=Appointment.MISSED).count() / completed * 100) if completed else 0,
         "missed_count": month_results.filter(status=Appointment.MISSED).count(),
-        "reminder_errors": scheduled.filter(reminder_error__gt="").count(),
-        "high_risk_count": scheduled.filter(risk_probability__gte=.6, starts_at__gte=timezone.now()).count(),
-        "recent_patients": Patient.objects.order_by("-created_at")[:5], "model_info": info,
+        "chart_days": chart_days,
+        "week_attended": week_attended,
+        "week_cancelled": week_cancelled,
+        "week_missed_rate": round(week_missed / week_finished * 100, 1) if week_finished else 0,
     }
     return render(request, "clinic/dashboard.html", context)
 
@@ -75,12 +106,24 @@ def patients(request):
         records = search_by_words(records, query, "full_name", "phone")
     return render(request, "clinic/patients.html", {"patients": records[:100], "query": query})
 
+
+@login_required
+@permission_required(("clinic.view_medicalhistory", "clinic.view_clinicalentry"), raise_exception=True)
+@never_cache
+def clinical_histories(request):
+    query = request.GET.get("q", "").strip()[:100]
+    records = Patient.objects.all()
+    if query:
+        records = search_by_words(records, query, "full_name", "phone")
+    return render(request, "clinic/clinical_histories.html", {"patients": records[:100], "query": query})
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def patient_new(request):
     form = PatientForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        patient = form.save()
+        log_activity(request.user, "created", patient, "Paciente registrado.")
         messages.success(request, "Paciente guardado.")
         return redirect("patients")
     return render(request, "clinic/form.html", {"form": form, "title": "Nuevo paciente", "back_url": "patients", "submit_label": "Guardar paciente"})
@@ -91,7 +134,8 @@ def patient_edit(request, pk):
     patient = get_object_or_404(Patient, pk=pk)
     form = PatientForm(request.POST or None, instance=patient)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        patient = form.save()
+        log_activity(request.user, "updated", patient, "Datos administrativos del paciente actualizados.")
         messages.success(request, "Paciente actualizado.")
         return redirect("patients")
     return render(request, "clinic/form.html", {"form": form, "title": "Editar paciente", "back_url": "patients", "submit_label": "Guardar cambios", "patient": patient})
@@ -125,6 +169,7 @@ def patient_history_edit(request, pk):
         history.patient = patient
         history.updated_by = request.user
         history.save()
+        log_activity(request.user, "updated", history, "Antecedentes clínicos actualizados.")
         messages.success(request, "Antecedentes clínicos guardados.")
         return redirect("patient_history", pk=pk)
     return render(request, "clinic/medical_form.html", {
@@ -155,6 +200,7 @@ def clinical_entry_new(request, pk):
         entry.note_format = ClinicalEntry.MARKDOWN
         entry.created_by = request.user
         entry.save()
+        log_activity(request.user, "created", entry, "Atención añadida a una historia clínica.")
         messages.success(request, "Atención añadida a la historia clínica.")
         return redirect("patient_history", pk=pk)
     return render(request, "clinic/medical_form.html", {
@@ -188,7 +234,8 @@ def appointments(request):
 
 def save_appointment(form, user):
     appointment = form.save(commit=False)
-    if not appointment.pk:
+    is_new = not appointment.pk
+    if is_new:
         appointment.created_by = user
     else:
         previous = Appointment.objects.get(pk=appointment.pk)
@@ -202,6 +249,8 @@ def save_appointment(form, user):
     appointment.risk_probability = result["probability"] if result else None
     appointment.risk_source = result["source"] if result else ""
     appointment.save(update_fields=["risk_probability", "risk_source"])
+    log_activity(user, "created" if is_new else "updated", appointment,
+                 "Cita registrada." if is_new else "Cita actualizada.")
     return appointment
 
 @login_required
@@ -239,6 +288,236 @@ def reminder_retry(request, pk):
     else:
         messages.error(request, "Esta cita no tiene un recordatorio fallido que se pueda reintentar.")
     return redirect("appointment_edit", pk=pk)
+
+
+@login_required
+@permission_required(("clinic.view_medicalhistory", "clinic.view_clinicalentry", "clinic.generate_clinicaldocument"), raise_exception=True)
+@require_http_methods(["GET", "POST"])
+@never_cache
+def clinical_documents(request, pk):
+    appointment = get_object_or_404(Appointment.objects.select_related("patient"), pk=pk)
+    document_type = request.GET.get("type", ClinicalDocument.EXAMS)
+    if document_type not in dict(ClinicalDocument.TYPE_CHOICES):
+        document_type = ClinicalDocument.EXAMS
+    if request.method == "POST":
+        document_type = request.POST.get("document_type", document_type)
+        if document_type not in dict(ClinicalDocument.TYPE_CHOICES):
+            return HttpResponseBadRequest()
+        payload = {key: value.strip() for key, value in request.POST.items()
+                   if key not in {"csrfmiddlewaretoken", "action", "document_type", "target_floor"}}
+        document = ClinicalDocument.objects.create(
+            appointment=appointment, patient=appointment.patient, document_type=document_type,
+            payload=payload, created_by=request.user,
+        )
+        action = request.POST.get("action", "draft")
+        if action not in {"draft", "generate", "send"}:
+            return HttpResponseBadRequest("Acción de documento no válida.")
+        if action in {"generate", "send"}:
+            attach_pdf(document)
+            document.status = ClinicalDocument.GENERATED
+            document.save(update_fields=["status", "updated_at"])
+        if action == "send":
+            try:
+                floor = int(request.POST.get("target_floor", "2"))
+            except ValueError:
+                floor = 2
+            if floor not in (1, 2, 3):
+                floor = 2
+            document.pdf.open("rb")
+            job = PrintJob(
+                title=document.get_document_type_display(), patient=appointment.patient,
+                target_floor=floor, note=f"Documento {document.document_number}", created_by=request.user,
+                original_filename=f"{document.document_number}.pdf",
+            )
+            job.document.save(f"{document.document_number}.pdf", ContentFile(document.pdf.read()), save=False)
+            document.pdf.close()
+            job.save()
+            document.status = ClinicalDocument.SENT_TO_PRINT
+            document.save(update_fields=["status", "updated_at"])
+            log_activity(request.user, "sent_to_print", document, f"Documento clínico enviado al piso {floor}.")
+            messages.success(request, "PDF generado y enviado a la cola de impresiones.")
+            return redirect("print_queue")
+        log_activity(request.user, "generated" if action == "generate" else "drafted", document,
+                     "Documento clínico generado." if action == "generate" else "Borrador clínico guardado.")
+        messages.success(request, "PDF generado." if action == "generate" else "Borrador guardado.")
+        return redirect("clinical_documents", pk=appointment.pk)
+    documents = ClinicalDocument.objects.filter(appointment=appointment).select_related("created_by")[:10]
+    return render(request, "clinic/clinical_documents.html", {
+        "appointment": appointment, "patient": appointment.patient, "document_type": document_type,
+        "document_types": ClinicalDocument.TYPE_CHOICES, "documents": documents,
+        "exam_choices": ["OCT macular", "Campo visual", "Topografía corneal", "Fondo de ojo", "Paquimetría"],
+        "professionals": ["Dr. Aníbal Orellana", "Dra. María Rodríguez", "Dr. Carlos Torres"],
+    })
+
+
+@login_required
+@permission_required(("clinic.view_medicalhistory", "clinic.view_clinicalentry", "clinic.generate_clinicaldocument"), raise_exception=True)
+@never_cache
+def clinical_document_download(request, pk):
+    document = get_object_or_404(ClinicalDocument.objects.select_related("patient"), pk=pk)
+    if not document.pdf:
+        return HttpResponseBadRequest("Este documento aún no tiene PDF.")
+    log_activity(request.user, "downloaded", document, "PDF clínico abierto.")
+    response = FileResponse(document.pdf.open("rb"), content_type="application/pdf", as_attachment=True,
+                            filename=f"{document.document_number}.pdf")
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
+@permission_required(("clinic.view_medicalhistory", "clinic.view_clinicalentry", "clinic.generate_clinicaldocument"), raise_exception=True)
+@require_http_methods(["POST"])
+def clinical_document_send_to_print(request, pk):
+    document = get_object_or_404(ClinicalDocument.objects.select_related("patient"), pk=pk)
+    if not document.pdf:
+        messages.error(request, "Genera el PDF antes de enviarlo a impresiones.")
+        return redirect("clinical_documents", pk=document.appointment_id)
+    try:
+        floor = int(request.POST.get("target_floor", "2"))
+    except ValueError:
+        floor = 2
+    if floor not in (1, 2, 3):
+        floor = 2
+    document.pdf.open("rb")
+    job = PrintJob(title=document.get_document_type_display(), patient=document.patient, target_floor=floor,
+                   note=f"Documento {document.document_number}", created_by=request.user,
+                   original_filename=f"{document.document_number}.pdf")
+    job.document.save(f"{document.document_number}.pdf", ContentFile(document.pdf.read()), save=False)
+    document.pdf.close()
+    job.save()
+    document.status = ClinicalDocument.SENT_TO_PRINT
+    document.save(update_fields=["status", "updated_at"])
+    log_activity(request.user, "sent_to_print", document, f"Documento clínico enviado al piso {floor}.")
+    messages.success(request, "Documento enviado a la cola de impresiones.")
+    return redirect("print_queue")
+
+
+@login_required
+@permission_required("clinic.view_printjob", raise_exception=True)
+def print_queue(request):
+    floor = request.GET.get("floor", "")
+    status = request.GET.get("status", "")
+    records = PrintJob.objects.select_related("patient", "created_by", "claimed_by", "printed_by")
+    if floor in {"1", "2", "3"}:
+        records = records.filter(target_floor=int(floor))
+    if status in dict(PrintJob.STATUS_CHOICES):
+        records = records.filter(status=status)
+    return render(request, "clinic/print_queue.html", {
+        "jobs": records[:100], "floor": floor, "status": status,
+        "floors": PrintJob.FLOOR_CHOICES, "statuses": PrintJob.STATUS_CHOICES,
+    })
+
+
+@login_required
+@permission_required("clinic.add_printjob", raise_exception=True)
+@require_http_methods(["GET", "POST"])
+def print_job_new(request):
+    form = PrintJobForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        job = form.save(commit=False)
+        job.created_by = request.user
+        job.original_filename = form.cleaned_data["document"].name[:180]
+        job.save()
+        log_activity(request.user, "created", job, f"Documento enviado a la cola del piso {job.target_floor}.")
+        messages.success(request, "Documento añadido a la cola de impresión.")
+        return redirect("print_queue")
+    return render(request, "clinic/form.html", {
+        "form": form, "title": "Enviar documento a impresión", "back_url": "print_queue",
+        "submit_label": "Añadir a la cola",
+        "form_intro": "Carga un PDF y elige el piso donde debe imprimirse. El archivo solo será accesible para personal autorizado.",
+    })
+
+
+@login_required
+@permission_required("clinic.view_printjob", raise_exception=True)
+@never_cache
+def print_job_download(request, pk):
+    job = get_object_or_404(PrintJob, pk=pk)
+    log_activity(request.user, "downloaded", job, "Documento de la cola abierto para impresión.")
+    response = FileResponse(job.document.open("rb"), content_type="application/pdf",
+                            as_attachment=True, filename=f"documento-{job.pk}.pdf")
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
+@permission_required("clinic.process_printjob", raise_exception=True)
+@require_http_methods(["POST"])
+def print_job_action(request, pk):
+    action = request.POST.get("action", "")
+    with transaction.atomic():
+        job = get_object_or_404(PrintJob.objects.select_for_update(), pk=pk)
+        now = timezone.now()
+        if action == "start" and job.status in (PrintJob.PENDING, PrintJob.FAILED):
+            job.status, job.claimed_by, job.claimed_at = PrintJob.PRINTING, request.user, now
+            summary = f"Impresión tomada en el piso {job.target_floor}."
+        elif action == "complete" and job.status == PrintJob.PRINTING:
+            job.status, job.printed_by, job.printed_at = PrintJob.PRINTED, request.user, now
+            summary = f"Documento marcado como impreso en el piso {job.target_floor}."
+        elif action == "fail" and job.status == PrintJob.PRINTING:
+            job.status = PrintJob.FAILED
+            summary = f"Se registró un error de impresión en el piso {job.target_floor}."
+        elif action == "cancel" and job.status in (PrintJob.PENDING, PrintJob.FAILED):
+            job.status = PrintJob.CANCELLED
+            summary = "Documento retirado de la cola de impresión."
+        elif action == "reprint" and job.status == PrintJob.PRINTED:
+            job.status, job.claimed_by, job.claimed_at = PrintJob.PENDING, None, None
+            job.printed_by, job.printed_at = None, None
+            job.reprint_count += 1
+            summary = f"Reimpresión solicitada para el piso {job.target_floor}."
+        else:
+            messages.error(request, "La acción ya no es válida para el estado actual del documento.")
+            return redirect("print_queue")
+        job.save()
+        log_activity(request.user, action, job, summary)
+    messages.success(request, summary)
+    return redirect("print_queue")
+
+
+@login_required
+@permission_required("clinic.view_revenueentry", raise_exception=True)
+def revenue_entries(request):
+    month = request.GET.get("month", "")
+    records = RevenueEntry.objects.select_related("patient", "created_by")
+    if re.fullmatch(r"\d{4}-\d{2}", month):
+        year, number = map(int, month.split("-"))
+        if 2000 <= year <= 2100 and 1 <= number <= 12:
+            records = records.filter(occurred_on__year=year, occurred_on__month=number)
+    total = records.aggregate(total=Sum("amount"))["total"] or 0
+    return render(request, "clinic/revenue_entries.html", {"entries": records[:100], "month": month, "total": total})
+
+
+@login_required
+@permission_required("clinic.add_revenueentry", raise_exception=True)
+@require_http_methods(["GET", "POST"])
+def revenue_entry_new(request):
+    form = RevenueEntryForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        entry = form.save(commit=False)
+        entry.created_by = request.user
+        entry.save()
+        log_activity(request.user, "created", entry, "Ingreso registrado en facturación interna.")
+        messages.success(request, "Ingreso registrado.")
+        return redirect("revenue_entries")
+    return render(request, "clinic/form.html", {
+        "form": form, "title": "Registrar ingreso", "back_url": "revenue_entries",
+        "submit_label": "Registrar ingreso",
+        "form_intro": "Registro administrativo interno. No genera comprobantes electrónicos ni reemplaza la contabilidad formal.",
+    })
+
+
+@login_required
+@permission_required("clinic.view_activitylog", raise_exception=True)
+@never_cache
+def activity_logs(request):
+    action = request.GET.get("action", "").strip()[:40]
+    records = ActivityLog.objects.select_related("actor")
+    if action:
+        records = records.filter(action=action)
+    actions = ActivityLog.objects.order_by().values_list("action", flat=True).distinct()
+    response = render(request, "clinic/activity_logs.html", {"logs": records[:200], "action": action, "actions": actions})
+    response["Cache-Control"] = "no-store"
+    return response
 
 @login_required
 @require_http_methods(["GET", "POST"])

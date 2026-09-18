@@ -6,6 +6,8 @@ La configuración de muestra está en `.env.example`. Crea un `.env` privado con
 
 `compose.yaml` define los servicios `db`, `web`, `reminders`, `evolution-db`, `evolution-redis` y `evolution`. Los volúmenes de PostgreSQL, Redis/instancias de Evolution y `models/` contienen estado importante. No ejecutes `docker compose down -v`, borres volúmenes ni reemplaces artefactos reales por un modelo demo sin decisión explícita del usuario.
 
+El volumen `media_data` conserva los PDFs privados de la cola de impresión. Inclúyelo en la política de respaldo y no uses `docker compose down -v`, porque eliminaría documentos junto con las demás bases y volúmenes persistentes.
+
 ## Comandos seguros habituales
 
 ```bash

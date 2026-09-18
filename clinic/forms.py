@@ -1,13 +1,61 @@
 from django import forms
+from decimal import Decimal
 from datetime import timedelta
 from django.utils import timezone
-from .models import Appointment, ClinicalEntry, MedicalHistory, Patient
+from .models import Appointment, ClinicalEntry, MedicalHistory, Patient, PrintJob, RevenueEntry
 
 class PatientForm(forms.ModelForm):
+    phone_country = forms.ChoiceField(
+        label="Código", choices=[("+51", "+51 Perú"), ("other", "Otro país")], initial="+51"
+    )
+
     class Meta:
         model = Patient
-        fields = ["full_name", "phone", "whatsapp_opt_in", "notes"]
-        widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
+        fields = ["full_name", "dni", "age", "district", "phone", "whatsapp_opt_in", "notes"]
+        widgets = {
+            "dni": forms.TextInput(attrs={"inputmode": "numeric", "maxlength": "8", "placeholder": "8 dígitos"}),
+            "age": forms.NumberInput(attrs={"min": "0", "max": "120", "placeholder": "Ej. 42"}),
+            "district": forms.TextInput(attrs={"placeholder": "Opcional"}),
+            "phone": forms.TextInput(attrs={"inputmode": "tel", "placeholder": "984 838 322"}),
+            "notes": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["dni"].required = True
+        self.fields["age"].required = True
+        if self.instance and self.instance.phone and not self.instance.phone.startswith("+51"):
+            self.initial["phone_country"] = "other"
+            self.initial["phone"] = self.instance.phone
+        elif self.instance and self.instance.phone:
+            self.initial["phone"] = self.instance.phone[3:]
+
+    def clean_dni(self):
+        dni = self.cleaned_data["dni"].strip()
+        if not dni.isdigit() or len(dni) != 8:
+            raise forms.ValidationError("Ingresa un DNI peruano de 8 dígitos.")
+        return dni
+
+    def clean_age(self):
+        age = self.cleaned_data["age"]
+        if age is None or not 0 <= age <= 120:
+            raise forms.ValidationError("Ingresa una edad entre 0 y 120 años.")
+        return age
+
+    def clean_phone(self):
+        raw = "".join(char for char in self.cleaned_data["phone"] if char.isdigit() or char == "+")
+        country = self.cleaned_data.get("phone_country", "+51")
+        if not raw:
+            return ""
+        if country == "+51":
+            if raw.startswith("51") and len(raw) == 11:
+                raw = raw[2:]
+            if len(raw) != 9 or not raw.isdigit() or raw[0] != "9":
+                raise forms.ValidationError("Ingresa los 9 dígitos de un celular peruano, por ejemplo 984 838 322.")
+            return "+51" + raw
+        if not raw.startswith("+"):
+            raise forms.ValidationError("Para otro país, escribe el número con código internacional, por ejemplo +34 600 000 000.")
+        return raw
 
 class AppointmentForm(forms.ModelForm):
     starts_at = forms.SplitDateTimeField(
@@ -82,3 +130,35 @@ class UploadForm(forms.Form):
         if not file.name.lower().endswith((".csv", ".xlsx", ".pdf")):
             raise forms.ValidationError("Use un archivo .csv, .xlsx o .pdf.")
         return file
+
+
+class PrintJobForm(forms.ModelForm):
+    class Meta:
+        model = PrintJob
+        fields = ["title", "patient", "document", "target_floor", "note"]
+        widgets = {"note": forms.TextInput(attrs={"placeholder": "Ej. Imprimir dos copias"})}
+
+    def clean_document(self):
+        document = self.cleaned_data["document"]
+        if document.size > 10 * 1024 * 1024:
+            raise forms.ValidationError("El PDF no puede superar 10 MB.")
+        if not document.name.lower().endswith(".pdf"):
+            raise forms.ValidationError("Solo se permiten documentos PDF.")
+        header = document.read(5)
+        document.seek(0)
+        if header != b"%PDF-":
+            raise forms.ValidationError("El archivo no contiene un PDF válido.")
+        return document
+
+
+class RevenueEntryForm(forms.ModelForm):
+    class Meta:
+        model = RevenueEntry
+        fields = ["occurred_on", "patient", "concept", "amount", "payment_method", "reference", "notes"]
+        widgets = {"occurred_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+    def clean_amount(self):
+        amount = self.cleaned_data["amount"]
+        if amount <= Decimal("0"):
+            raise forms.ValidationError("El importe debe ser mayor que cero.")
+        return amount
