@@ -2,6 +2,10 @@
 
 ## Dirección visual
 
+## Documentos clínicos
+
+La pantalla conserva el contexto de cita en una cabecera compacta, con pestañas y tres tarjetas de receta. En escritorio, formulario y previsualización se muestran en dos columnas; en móvil se apilan. Los botones distinguen borrador, generación de PDF y envío a la cola, y la tabla inferior deja visible el estado de documentos recientes.
+
 El panel debe sentirse sereno, legible y profesional: clínica moderna sin estética recargada. Usa una base blanca, neutros suaves, acentos verde/teal discretos, divisores finos y tarjetas internas de radio moderado. La jerarquía se construye con tipografía, espacio y agrupación, no con grandes sombras ni gradientes dominantes. La referencia vigente es el diseño de barra lateral clara, cabecera superior y contenido en tarjetas; no reproducir marcas, cifras o módulos ajenos al consultorio.
 
 La aplicación autenticada ocupa **todo el viewport**: `.app-shell` sin márgenes externos, sin `max-width`, sin borde ni radio exterior. La barra lateral queda pegada al borde izquierdo y `.content` usa el ancho disponible. No volver a convertir toda la app en un cuadro flotante centrado. Las tarjetas `.panel` sí tienen bordes y radios. El login conserva su composición propia a dos columnas.
@@ -13,6 +17,10 @@ La aplicación autenticada ocupa **todo el viewport**: `.app-shell` sin márgene
 - Componentes compartidos definidos en la capa `@layer components` de Tailwind: `.app-shell`, `.sidebar`, `.topbar`, `.content`, `.page-head`, `.button`, `.panel`, `.stat-card`, `.pill`, `.form-layout`, `.form-help`, `.table-scroll`, etc.
 - Estados actuales: `success`, `scheduled`, `warning`, `danger`, `neutral`. El color refuerza texto e icono, nunca debe ser la única señal.
 - `assets/input.css` es la fuente; `static/app.css` se genera con Tailwind v4. Usa utilidades Tailwind en plantillas para ajustes locales y componentes compartidos para patrones repetidos. No añadir una hoja CSS vanilla paralela ni editar la salida compilada.
+
+## Pantalla de Resumen
+
+El Resumen prioriza cuatro indicadores reales, la agenda de la semana y un gráfico semanal de citas programadas, atendidas e inasistencias. La semana visible en el gráfico siempre coincide con la semana seleccionada en la agenda; sus totales muestran atenciones, cancelaciones y porcentaje de inasistencia calculados desde las citas registradas. No se rellenan cifras de demostración. En escritorio, agenda y resumen semanal se muestran en dos columnas; en móvil se apilan y los indicadores pasan a dos columnas sin provocar desplazamiento horizontal.
 
 ## Reglas de interacción
 

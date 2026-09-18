@@ -2,9 +2,19 @@
 
 ## Acceso y configuración
 
+## Documentos clínicos
+
+Las rutas de documentos requieren `generate_clinicaldocument` y permisos de lectura clínica. Los PDFs usan almacenamiento privado y rutas autenticadas; no se publican bajo `/media/`. La auditoría registra solo la acción y el identificador, nunca medicamentos, indicaciones, graduación u otro contenido clínico.
+
 El panel usa autenticación por sesión de Django, contraseña validada, `@login_required` en vistas internas, CSRF en formularios y cierre de sesión por POST. No hay JWT; no lo añadas por costumbre si no existe un caso concreto. `settings.py` configura cookies HttpOnly/SameSite, `X_FRAME_OPTIONS=DENY` y otras cabeceras. Para exposición remota se necesita HTTPS, hosts/orígenes correctos, cookies seguras, proxy configurado y revisión de `check --deploy`. El `DEBUG` de producción debe estar apagado. `/admin/` usa Django Admin; controla qué usuarios tienen acceso.
 
 `.env`, `.initial-admin-password`, bases de datos, CSV reales, sesiones, logs sensibles y `models/attendance.*` no son documentación publicable. Nunca imprimas claves de Evolution, contraseñas, teléfonos reales ni datos de salud en salidas de depuración o commits. Conserva archivos/volúmenes existentes al investigar. Usa `.env.example` solo con placeholders.
+
+## Documentos, ingresos y auditoría
+
+Los PDFs de la cola de impresión son datos privados: se validan por extensión, tamaño y firma PDF; se guardan con nombres aleatorios en el volumen persistente `media_data`; y solo se descargan mediante una vista autenticada con permiso. No publiques `/media/` mediante WhiteNoise, Nginx ni un proxy sin una capa equivalente de autorización. Define una política de retención y respaldo antes de usar la cola con documentos reales.
+
+Los permisos `view/add/process_printjob`, `view/add_revenueentry` y `view_activitylog` deben asignarse por función laboral. La bitácora no tiene edición ni eliminación desde la interfaz y sus resúmenes excluyen el contenido clínico. El módulo de ingresos es administrativo y no debe almacenar números de tarjeta ni credenciales bancarias.
 
 ## Datos clínicos y predicción
 

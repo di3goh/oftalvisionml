@@ -1,0 +1,9 @@
+{% extends 'clinic/base.html' %}
+{% block breadcrumb %}Registro de actividades{% endblock %}
+{% block content %}
+<div class="page-head"><div><span class="eyebrow green">AUDITORÍA</span><h1>Registro de actividades</h1><p>Consulta las acciones relevantes realizadas dentro del sistema.</p></div></div>
+<section class="panel table-panel"><form class="filters" method="get"><select name="action" aria-label="Filtrar por acción"><option value="">Todas las acciones</option>{% for item in actions %}<option value="{{ item }}" {% if action == item %}selected{% endif %}>{{ item|capfirst }}</option>{% endfor %}</select><button class="button secondary">Filtrar</button></form><div class="table-scroll"><table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Tipo</th><th>Detalle</th></tr></thead><tbody>
+  {% for item in logs %}<tr><td>{{ item.created_at|date:'d M Y H:i:s' }}</td><td><strong>{{ item.actor|default:'Usuario eliminado' }}</strong></td><td><span class="pill neutral">{{ item.action }}</span></td><td>{{ item.object_type }} #{{ item.object_id }}</td><td>{{ item.summary }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="table-empty">Aún no hay actividades registradas.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

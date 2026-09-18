@@ -2,6 +2,10 @@
 
 ## Stack y responsabilidades
 
+## Documentos clínicos
+
+`ClinicalDocument` enlaza una cita y paciente con un tipo de receta, datos estructurados y un PDF privado. `clinic/clinical_documents.py` genera recetas de exámenes, medicamentos u óptica con ReportLab. Al enviarlo, la vista crea una copia en `PrintJob`: la cola por piso sigue siendo el único control de impresión.
+
 | Capa | Tecnología | Responsabilidad |
 | --- | --- | --- |
 | Servidor web | Python 3.12, Django 5.2, Gunicorn, WhiteNoise | Rutas, autenticación, formularios, plantillas, estáticos |
@@ -38,6 +42,8 @@
 
 ## Datos persistentes
 
+`PrintJob` guarda la cola manual de PDFs por piso, estado, responsables, marcas de tiempo y contador de reimpresiones. Los archivos se guardan en el volumen privado `media_data` y se descargan exclusivamente mediante una vista autenticada; no se publican desde `MEDIA_URL`. `RevenueEntry` guarda ingresos administrativos en soles sin representar comprobantes tributarios. `ActivityLog` conserva una bitácora inmutable desde la interfaz con usuario, acción, tipo de objeto y resumen sin copiar contenido clínico.
+
 `Patient` guarda nombre, teléfono internacional, consentimiento de WhatsApp y notas administrativas. `Appointment` guarda paciente, fecha de cita/reserva, estado (`scheduled`, `attended`, `missed`, `cancelled`), motivo breve, riesgo calculado y seguimiento del recordatorio. Las citas protegen la eliminación del paciente (`PROTECT`). El riesgo de una cita se vuelve a calcular al guardarla; no hay recálculo masivo automático de citas previas tras reentrenar.
 
 `MedicalHistory` guarda antecedentes generales, oculares y familiares, alergias y medicación, con autor y fecha de última actualización. `ClinicalEntry` guarda atenciones y aclaraciones fechadas; cada una pertenece a un paciente y puede vincularse a una cita previa de ese mismo paciente. `reason` contiene la nota clínica; `note_format` distingue las entradas previas en texto simple de las nuevas en Markdown. Los campos antiguos de hallazgos, impresión y plan se conservan para leer entradas existentes, pero el formulario nuevo usa una sola nota. Las entradas no tienen ruta de edición ni eliminación: una corrección se agrega como aclaración. Ambos modelos protegen la eliminación de sus pacientes o citas asociadas. La historia se muestra en `/pacientes/<id>/historia/` y sus formularios están bajo esa ruta; requieren permisos Django específicos de los modelos clínicos además de autenticación.
@@ -45,6 +51,10 @@
 `models/attendance.joblib` y `models/attendance.json` son artefactos locales persistidos; `.gitignore` los excluye. `attendance.json` informa fuente, fecha, variables y métricas. El modelo `joblib` solo se carga desde la ruta local fija; jamás aceptes un pickle/joblib subido por usuario.
 
 ## Rutas de aplicación
+
+`/impresiones/` gestiona la cola manual por piso; `/facturacion/` registra ingresos internos y `/actividades/` muestra la auditoría a usuarios autorizados. Ninguna de estas rutas realiza impresión automática.
+
+`/historias-clinicas/` ofrece al personal con permisos clínicos un directorio buscable que conduce a la historia de cada paciente.
 
 `/ingresar/` y `/salir/` manejan sesión; `/` es resumen; `/pacientes/` y `/citas/` ofrecen listado y formularios; la historia clínica está dentro de cada paciente; `/predicciones/` permite carga, entrenamiento desde historial y descarga; `/whatsapp/` muestra conexión/QR. `/admin/` es el administrador nativo de Django. Los nombres de URL y sus rutas exactas se definen en `config/urls.py`; usa `{% url %}` y `reverse()` en vez de codificar rutas absolutas.
 

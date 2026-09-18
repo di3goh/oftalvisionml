@@ -4,11 +4,15 @@ from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 from django.utils import timezone
+from uuid import uuid4
 
 phone_validator = RegexValidator(r"^\+[1-9]\d{7,14}$", "Use formato internacional, por ejemplo +51987654321.")
 
 class Patient(models.Model):
     full_name = models.CharField("nombre completo", max_length=160)
+    dni = models.CharField("DNI", max_length=8, blank=True)
+    age = models.PositiveSmallIntegerField("edad", null=True, blank=True)
+    district = models.CharField("distrito", max_length=100, blank=True)
     phone = models.CharField("WhatsApp", max_length=16, blank=True, validators=[phone_validator])
     whatsapp_opt_in = models.BooleanField("aceptó recordatorios por WhatsApp", default=False)
     notes = models.TextField("notas administrativas", blank=True)
@@ -146,3 +150,127 @@ class ClinicalEntry(models.Model):
                 errors["appointment"] = "La cita aún no ha ocurrido."
         if errors:
             raise ValidationError(errors)
+
+
+def print_job_upload_to(instance, filename):
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else "pdf"
+    return f"print_queue/{timezone.localdate():%Y/%m}/{uuid4().hex}.{extension}"
+
+
+def clinical_document_upload_to(instance, filename):
+    return f"clinical_documents/{timezone.localdate():%Y/%m}/{uuid4().hex}.pdf"
+
+
+class PrintJob(models.Model):
+    FLOOR_CHOICES = [(1, "Primer piso"), (2, "Segundo piso"), (3, "Tercer piso")]
+    PENDING = "pending"
+    PRINTING = "printing"
+    PRINTED = "printed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    STATUS_CHOICES = [
+        (PENDING, "Pendiente"), (PRINTING, "En proceso"), (PRINTED, "Impreso"),
+        (FAILED, "Con error"), (CANCELLED, "Cancelado"),
+    ]
+    title = models.CharField("nombre del documento", max_length=160)
+    patient = models.ForeignKey(Patient, null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="print_jobs", verbose_name="paciente")
+    document = models.FileField("archivo PDF", upload_to=print_job_upload_to)
+    original_filename = models.CharField(max_length=180)
+    target_floor = models.PositiveSmallIntegerField("piso de destino", choices=FLOOR_CHOICES)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=PENDING)
+    note = models.CharField("instrucción breve", max_length=200, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                   related_name="created_print_jobs")
+    claimed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="claimed_print_jobs")
+    printed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="printed_print_jobs")
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    printed_at = models.DateTimeField(null=True, blank=True)
+    reprint_count = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        permissions = [("process_printjob", "Puede procesar la cola de impresión")]
+
+
+class ClinicalDocument(models.Model):
+    EXAMS = "exams"
+    MEDICATIONS = "medications"
+    OPTICAL = "optical"
+    CONSULTATION = "consultation"
+    MEDICAL_LEAVE = "medical_leave"
+    OPTICAL_SALE = "optical_sale"
+    DRAFT = "draft"
+    GENERATED = "generated"
+    SENT_TO_PRINT = "sent_to_print"
+    TYPE_CHOICES = [
+        (EXAMS, "Receta de exámenes"), (MEDICATIONS, "Receta de medicamentos"),
+        (OPTICAL, "Receta óptica"), (CONSULTATION, "Constancia de cita médica"),
+        (MEDICAL_LEAVE, "Descanso médico"), (OPTICAL_SALE, "Orden óptica"),
+    ]
+    STATUS_CHOICES = [(DRAFT, "Borrador"), (GENERATED, "PDF generado"),
+                      (SENT_TO_PRINT, "Enviado a impresiones")]
+    appointment = models.ForeignKey(Appointment, on_delete=models.PROTECT, related_name="clinical_documents")
+    patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="clinical_documents")
+    document_type = models.CharField(max_length=16, choices=TYPE_CHOICES)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=DRAFT)
+    document_number = models.CharField(max_length=24, unique=True, blank=True)
+    payload = models.JSONField(default=dict)
+    pdf = models.FileField(upload_to=clinical_document_upload_to, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                   related_name="created_clinical_documents")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        permissions = [("generate_clinicaldocument", "Puede generar documentos clínicos")]
+
+    def save(self, *args, **kwargs):
+        if not self.document_number:
+            latest = ClinicalDocument.objects.order_by("-pk").values_list("pk", flat=True).first() or 0
+            self.document_number = f"DOC-{latest + 1:06d}"
+        super().save(*args, **kwargs)
+
+
+class RevenueEntry(models.Model):
+    CASH = "cash"
+    CARD = "card"
+    TRANSFER = "transfer"
+    OTHER = "other"
+    PAYMENT_CHOICES = [(CASH, "Efectivo"), (CARD, "Tarjeta"), (TRANSFER, "Transferencia"), (OTHER, "Otro")]
+    occurred_on = models.DateField("fecha", default=timezone.localdate)
+    patient = models.ForeignKey(Patient, null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="revenue_entries", verbose_name="paciente")
+    concept = models.CharField("concepto", max_length=180)
+    amount = models.DecimalField("importe", max_digits=10, decimal_places=2)
+    payment_method = models.CharField("medio de pago", max_length=12, choices=PAYMENT_CHOICES)
+    reference = models.CharField("referencia", max_length=100, blank=True)
+    notes = models.CharField("nota administrativa", max_length=250, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                   related_name="created_revenue_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-occurred_on", "-created_at"]
+        verbose_name = "ingreso"
+        verbose_name_plural = "ingresos"
+
+
+class ActivityLog(models.Model):
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                              related_name="activity_logs")
+    action = models.CharField(max_length=40)
+    object_type = models.CharField(max_length=40)
+    object_id = models.CharField(max_length=40, blank=True)
+    summary = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        default_permissions = ("view",)
+        verbose_name = "registro de actividad"
+        verbose_name_plural = "registros de actividad"

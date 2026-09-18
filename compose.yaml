@@ -21,10 +21,11 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - ./models:/app/models
+      - media_data:/app/media
     depends_on:
       db:
         condition: service_healthy
-    command: sh -c "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --access-logfile -"
+    command: sh -c "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 120 --graceful-timeout 30 --keep-alive 5 --access-logfile - --error-logfile -"
   reminders:
     build: .
     restart: unless-stopped
@@ -90,3 +91,4 @@ volumes:
   evolution_db_data:
   evolution_redis_data:
   evolution_instances:
+  media_data:

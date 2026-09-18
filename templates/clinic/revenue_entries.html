@@ -1,0 +1,10 @@
+{% extends 'clinic/base.html' %}
+{% block breadcrumb %}Facturación{% endblock %}
+{% block content %}
+<div class="page-head"><div><span class="eyebrow green">CONTROL ADMINISTRATIVO</span><h1>Facturación</h1><p>Registro interno de ingresos del consultorio. No emite comprobantes electrónicos.</p></div>{% if perms.clinic.add_revenueentry %}<a class="button primary" href="{% url 'revenue_entry_new' %}"><svg><use href="#icon-plus"/></svg> Registrar ingreso</a>{% endif %}</div>
+<div class="billing-summary"><div><small>Total del período</small><strong>S/ {{ total|floatformat:2 }}</strong></div><form method="get"><label for="billing-month">Mes</label><input id="billing-month" type="month" name="month" value="{{ month }}"><button class="button secondary">Aplicar</button></form></div>
+<section class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Paciente</th><th>Medio de pago</th><th>Referencia</th><th>Importe</th></tr></thead><tbody>
+  {% for entry in entries %}<tr><td>{{ entry.occurred_on|date:'d M Y' }}</td><td><strong>{{ entry.concept }}</strong>{% if entry.notes %}<small class="table-subline">{{ entry.notes }}</small>{% endif %}</td><td>{{ entry.patient.full_name|default:'Sin paciente asociado' }}</td><td>{{ entry.get_payment_method_display }}</td><td>{{ entry.reference|default:'—' }}</td><td><strong>S/ {{ entry.amount|floatformat:2 }}</strong></td></tr>
+  {% empty %}<tr><td colspan="6" class="table-empty">Aún no hay ingresos registrados para este período.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}
