@@ -70,6 +70,10 @@ El texto del mensaje no incluye datos clínicos ni motivo de consulta. La conexi
 
 La lista y el detalle de cada cita muestran el estado del recordatorio. **Programado** indica desde cuándo el worker podrá intentar el envío; **Pendiente de envío** indica que ya está dentro de la ventana configurada. **Envío aceptado** muestra fecha y hora de aceptación por Evolution API, no confirmación de entrega al teléfono. También se distinguen errores, falta de autorización o teléfono y citas a las que no aplica el recordatorio.
 
+### Diagnóstico técnico del bot
+
+El menú **Diagnóstico técnico** explica los mensajes aceptados, duplicados, ignorados y fallidos sin guardar el texto del chat ni mostrar teléfonos completos. Solo aparece a superusuarios o cuentas con el permiso **Puede acceder al diagnóstico técnico**, y exige además una contraseña técnica que el superusuario crea desde la propia pantalla. La contraseña se almacena como hash en PostgreSQL; no se guarda en `.env` ni se muestra después. Los eventos se conservan durante 30 días y una aceptación de Evolution no confirma entrega al teléfono.
+
 ## Comprobaciones
 
 `docker compose exec web python manage.py check --deploy`

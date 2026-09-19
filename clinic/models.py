@@ -104,6 +104,92 @@ class InboundWhatsAppMessage(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class WhatsAppEventLog(models.Model):
+    SUCCESS = "success"
+    INFO = "info"
+    WARNING = "warning"
+    ERROR = "error"
+    LEVEL_CHOICES = [
+        (SUCCESS, "Correcto"), (INFO, "Informativo"),
+        (WARNING, "Advertencia"), (ERROR, "Error"),
+    ]
+
+    REPLY_ACCEPTED = "reply_accepted"
+    REPLY_FAILED = "reply_failed"
+    DUPLICATE = "duplicate"
+    IGNORED_EVENT = "ignored_event"
+    WRONG_INSTANCE = "wrong_instance"
+    MALFORMED_PAYLOAD = "malformed_payload"
+    IGNORED_GROUP = "ignored_group"
+    IGNORED_BROADCAST = "ignored_broadcast"
+    CONTACT_UNRESOLVED = "contact_unresolved"
+    UNSUPPORTED_CONTENT = "unsupported_content"
+    PROCESSING_ERROR = "processing_error"
+    CODE_CHOICES = [
+        (REPLY_ACCEPTED, "Respuesta aceptada por Evolution"),
+        (REPLY_FAILED, "Evolution rechazó o no confirmó la respuesta"),
+        (DUPLICATE, "Evento duplicado"),
+        (IGNORED_EVENT, "Evento no procesable"),
+        (WRONG_INSTANCE, "Instancia distinta"),
+        (MALFORMED_PAYLOAD, "Evento incompleto o inválido"),
+        (IGNORED_GROUP, "Mensaje de grupo ignorado"),
+        (IGNORED_BROADCAST, "Difusión o estado ignorado"),
+        (CONTACT_UNRESOLVED, "Contacto no resoluble"),
+        (UNSUPPORTED_CONTENT, "Contenido no compatible"),
+        (PROCESSING_ERROR, "Error interno del bot"),
+    ]
+
+    level = models.CharField(max_length=10, choices=LEVEL_CHOICES)
+    code = models.CharField(max_length=32, choices=CODE_CHOICES)
+    summary = models.CharField(max_length=220)
+    contact_hint = models.CharField(max_length=12, blank=True)
+    message_fingerprint = models.CharField(max_length=64, blank=True)
+    error_type = models.CharField(max_length=80, blank=True)
+    inbound_message = models.ForeignKey(InboundWhatsAppMessage, null=True, blank=True,
+                                        on_delete=models.SET_NULL, related_name="diagnostic_events")
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name="resolved_whatsapp_events")
+    resolution_note = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        default_permissions = ()
+        permissions = [("access_technical_dashboard", "Puede acceder al diagnóstico técnico")]
+        indexes = [
+            models.Index(fields=["level", "created_at"], name="clinic_wa_level_created_idx"),
+            models.Index(fields=["code", "created_at"], name="clinic_wa_code_created_idx"),
+        ]
+        verbose_name = "evento técnico de WhatsApp"
+        verbose_name_plural = "eventos técnicos de WhatsApp"
+
+
+class TechnicalAccessCredential(models.Model):
+    key = models.CharField(max_length=40, unique=True, default="whatsapp-diagnostics", editable=False)
+    password_hash = models.CharField(max_length=128)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                   related_name="updated_technical_credentials")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        verbose_name = "credencial de acceso técnico"
+        verbose_name_plural = "credenciales de acceso técnico"
+
+    def set_password(self, raw_password):
+        from django.contrib.auth.hashers import make_password
+        self.password_hash = make_password(raw_password)
+
+    def check_password(self, raw_password):
+        from django.contrib.auth.hashers import check_password
+        return check_password(raw_password, self.password_hash)
+
+    @classmethod
+    def current(cls):
+        return cls.objects.filter(key="whatsapp-diagnostics").first()
+
+
 class MedicalHistory(models.Model):
     patient = models.OneToOneField(Patient, on_delete=models.PROTECT, related_name="medical_history")
     general_history = models.TextField("antecedentes personales", blank=True, max_length=3000)

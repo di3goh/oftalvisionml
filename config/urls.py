@@ -35,4 +35,9 @@ urlpatterns = [
     path("predicciones/descargar/", views.predictions_download, name="predictions_download"),
     path("whatsapp/", views.whatsapp_connection, name="whatsapp_connection"),
     path("whatsapp/webhook/", views.whatsapp_webhook, name="whatsapp_webhook"),
+    path("soporte/acceso/", views.technical_access, name="technical_access"),
+    path("soporte/clave/", views.technical_password, name="technical_password"),
+    path("soporte/", views.technical_dashboard, name="technical_dashboard"),
+    path("soporte/incidencias/<int:pk>/revisar/", views.technical_event_resolve, name="technical_event_resolve"),
+    path("soporte/bloquear/", views.technical_lock, name="technical_lock"),
 ]

@@ -52,7 +52,10 @@ def send_reminder(appointment):
                              json={"number": appointment.patient.phone.lstrip("+"), "text": message}, timeout=20)
     response.raise_for_status()
     data = response.json()
-    return data.get("key", {}).get("id", "")
+    message_id = data.get("key", {}).get("id", "")
+    if not isinstance(message_id, str) or not message_id:
+        raise ValueError("Evolution API no devolvió un identificador de mensaje.")
+    return message_id
 
 def send_text(phone, message):
     key = os.environ.get("EVOLUTION_API_KEY")
@@ -63,7 +66,10 @@ def send_text(phone, message):
     response = requests.post(f"{base_url}/message/sendText/{instance}", headers={"apikey": key},
                              json={"number": phone.lstrip("+"), "text": message}, timeout=20)
     response.raise_for_status()
-    return response.json().get("key", {}).get("id", "")
+    message_id = response.json().get("key", {}).get("id", "")
+    if not isinstance(message_id, str) or not message_id:
+        raise ValueError("Evolution API no devolvió un identificador de mensaje.")
+    return message_id
 
 def webhook_status():
     key = os.environ.get("EVOLUTION_API_KEY")

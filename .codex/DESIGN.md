@@ -48,3 +48,7 @@ La ficha de cada paciente muestra antecedentes y atenciones en el área principa
 La pantalla muestra por separado conexión del teléfono, activación del asistente, cantidad de conversaciones y errores de respuesta. Un recorrido en cuatro pasos explica al personal qué datos pide y cuándo se crea la cita. En móvil las tarjetas pasan a una sola columna y el QR conserva un tamaño legible. El estado “Activo” significa webhook configurado; nunca debe sugerir entrega garantizada de mensajes.
 
 Cuando hay respuestas fallidas, la tarjeta muestra los últimos cinco números y horas para revisión por recepción. Los botones **Encender bot** y **Apagar bot** aparecen solo a personal autorizado. El estado del bot se muestra separado del estado del teléfono.
+
+## Diagnóstico técnico
+
+El acceso técnico reutiliza el layout autenticado, pero presenta una tarjeta de desbloqueo claramente marcada como área restringida. El tablero usa cuatro indicadores compactos, una franja de salud para teléfono/webhook y una tabla filtrable de eventos. Éxito, información, advertencia y error siempre combinan texto y color. Los contactos se presentan enmascarados y las explicaciones evitan contenido del chat. En móvil, los indicadores pasan a una columna, las acciones se envuelven y la tabla conserva desplazamiento horizontal dentro de su panel.

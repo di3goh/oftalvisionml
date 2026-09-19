@@ -16,20 +16,27 @@ from django.http import FileResponse, HttpResponse, HttpResponseBadRequest, Http
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.cache import never_cache
 from .forms import (AppointmentForm, ClinicalEntryForm, MedicalHistoryForm, PatientForm, PrintJobForm,
-                    RevenueEntryForm, UploadForm)
+                    RevenueEntryForm, TechnicalPasswordForm, TechnicalResolutionForm,
+                    TechnicalUnlockForm, UploadForm)
 from .clinical_text import render_clinical_markdown
 from .importers import MODEL_REQUIRED, parse_model_row, parse_row, read_rows
 from .ml import appointment_prediction, features, model_info, predict, train
 from .models import (ActivityLog, Appointment, ClinicalDocument, ClinicalEntry, MedicalHistory, Patient, PrintJob, RevenueEntry,
-                     BookingConversation, InboundWhatsAppMessage)
+                     BookingConversation, InboundWhatsAppMessage, TechnicalAccessCredential,
+                     WhatsAppEventLog)
 from .audit import log_activity
 from .clinical_documents import attach_pdf
 from .booking_bot import bot_hours, process_message
 from .whatsapp import WhatsAppConfigurationError, connection, connect, configure_webhook, send_text, webhook_status
+from .technical_access import (LOCK_SECONDS, MAX_FAILURES, SESSION_FAILURES_KEY, SESSION_LOCKED_UNTIL_KEY,
+                               clear_technical_access, is_technical_access_unlocked,
+                               technical_access_required, unlock_technical_access)
+from .whatsapp_diagnostics import extract_text_content, record_whatsapp_event
 
 
 def search_by_words(records, query, *fields):
@@ -97,6 +104,10 @@ def dashboard(request):
         "week_cancelled": week_cancelled,
         "week_missed_rate": round(week_missed / week_finished * 100, 1) if week_finished else 0,
     }
+    if request.user.has_perm("clinic.access_technical_dashboard"):
+        context["technical_open_events"] = (WhatsAppEventLog.objects
+                                              .exclude(level__in=[WhatsAppEventLog.SUCCESS, WhatsAppEventLog.INFO])
+                                              .filter(resolved_at__isnull=True).count())
     return render(request, "clinic/dashboard.html", context)
 
 @login_required
@@ -626,6 +637,147 @@ def whatsapp_connection(request):
     response["Cache-Control"] = "no-store"
     return response
 
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def technical_access(request):
+    if not request.user.has_perm("clinic.access_technical_dashboard"):
+        return HttpResponseForbidden()
+    credential = TechnicalAccessCredential.current()
+    if not credential:
+        if request.user.is_superuser:
+            return redirect("technical_password")
+        return HttpResponseForbidden("El acceso técnico todavía no está configurado.")
+    if is_technical_access_unlocked(request.session, credential):
+        return redirect("technical_dashboard")
+
+    now_timestamp = int(timezone.now().timestamp())
+    locked_until = int(request.session.get(SESSION_LOCKED_UNTIL_KEY, 0))
+    is_locked = locked_until > now_timestamp
+    form = TechnicalUnlockForm(request.POST or None)
+    if request.method == "POST" and not is_locked and form.is_valid():
+        if credential.check_password(form.cleaned_data["password"]):
+            unlock_technical_access(request.session, credential)
+            next_url = request.POST.get("next", "")
+            if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                next_url = reverse("technical_dashboard")
+            return redirect(next_url)
+        failures = int(request.session.get(SESSION_FAILURES_KEY, 0)) + 1
+        request.session[SESSION_FAILURES_KEY] = failures
+        if failures >= MAX_FAILURES:
+            request.session[SESSION_LOCKED_UNTIL_KEY] = now_timestamp + LOCK_SECONDS
+            is_locked = True
+        form.add_error(None, "Contraseña técnica incorrecta.")
+    if request.method == "POST" and is_locked:
+        form.add_error(None, "Demasiados intentos. Espera cinco minutos antes de volver a intentar.")
+    response = render(request, "clinic/technical_access.html", {
+        "form": form,
+        "is_locked": is_locked,
+        "next": request.GET.get("next", "")[:300],
+    })
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def technical_password(request):
+    if not request.user.is_superuser:
+        return HttpResponseForbidden()
+    form = TechnicalPasswordForm(request.POST or None, user=request.user)
+    if request.method == "POST" and form.is_valid():
+        credential = TechnicalAccessCredential.current() or TechnicalAccessCredential()
+        credential.set_password(form.cleaned_data["password"])
+        credential.updated_by = request.user
+        credential.save()
+        clear_technical_access(request.session)
+        messages.success(request, "Contraseña técnica guardada. Las sesiones técnicas anteriores quedaron cerradas.")
+        return redirect("technical_access")
+    response = render(request, "clinic/technical_password.html", {
+        "form": form,
+        "credential_exists": TechnicalAccessCredential.current() is not None,
+    })
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@technical_access_required
+@never_cache
+def technical_dashboard(request):
+    level = request.GET.get("level", "")
+    code = request.GET.get("code", "")
+    resolution = request.GET.get("resolution", "all")
+    events = WhatsAppEventLog.objects.select_related("resolved_by")
+    if level in dict(WhatsAppEventLog.LEVEL_CHOICES):
+        events = events.filter(level=level)
+    else:
+        level = ""
+    if code in dict(WhatsAppEventLog.CODE_CHOICES):
+        events = events.filter(code=code)
+    else:
+        code = ""
+    if resolution == "open":
+        events = events.filter(resolved_at__isnull=True)
+    elif resolution == "resolved":
+        events = events.filter(resolved_at__isnull=False)
+    else:
+        resolution = "all"
+
+    since = timezone.now() - timedelta(hours=24)
+    recent = WhatsAppEventLog.objects.filter(created_at__gte=since)
+    try:
+        phone_state = connection()
+        bot_active = webhook_status() if phone_state != "missing" else False
+    except (requests.RequestException, WhatsAppConfigurationError, ValueError):
+        phone_state = "unavailable"
+        bot_active = False
+
+    response = render(request, "clinic/technical_dashboard.html", {
+        "events": events[:200],
+        "level": level,
+        "code": code,
+        "resolution": resolution,
+        "levels": WhatsAppEventLog.LEVEL_CHOICES,
+        "codes": WhatsAppEventLog.CODE_CHOICES,
+        "accepted_24h": recent.filter(code=WhatsAppEventLog.REPLY_ACCEPTED).count(),
+        "warnings_24h": recent.filter(level=WhatsAppEventLog.WARNING).count(),
+        "errors_24h": recent.filter(level=WhatsAppEventLog.ERROR).count(),
+        "open_events": WhatsAppEventLog.objects.exclude(level__in=[WhatsAppEventLog.SUCCESS, WhatsAppEventLog.INFO]).filter(resolved_at__isnull=True).count(),
+        "phone_state": phone_state,
+        "bot_active": bot_active,
+        "credential": TechnicalAccessCredential.current(),
+        "resolution_form": TechnicalResolutionForm(),
+    })
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@technical_access_required
+@require_http_methods(["POST"])
+def technical_event_resolve(request, pk):
+    event = get_object_or_404(WhatsAppEventLog, pk=pk)
+    form = TechnicalResolutionForm(request.POST)
+    if form.is_valid():
+        event.resolved_at = timezone.now()
+        event.resolved_by = request.user
+        event.resolution_note = form.cleaned_data["note"]
+        event.save(update_fields=["resolved_at", "resolved_by", "resolution_note"])
+        messages.success(request, "Incidencia marcada como revisada.")
+    else:
+        messages.error(request, "La nota de resolución no es válida.")
+    return redirect("technical_dashboard")
+
+
+@technical_access_required
+@require_http_methods(["POST"])
+def technical_lock(request):
+    clear_technical_access(request.session)
+    messages.success(request, "Panel técnico bloqueado.")
+    return redirect("technical_access")
+
+
 @csrf_exempt
 @require_http_methods(["POST"])
 def whatsapp_webhook(request):
@@ -634,52 +786,150 @@ def whatsapp_webhook(request):
     if len(token) < 32 or not hmac.compare_digest(token, received):
         return HttpResponseForbidden()
     if len(request.body) > 16384:
+        record_whatsapp_event(
+            level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.MALFORMED_PAYLOAD,
+            summary="Evolution envió un evento que supera el límite de tamaño.",
+        )
         return HttpResponseBadRequest()
     try:
         payload = json.loads(request.body)
     except (json.JSONDecodeError, UnicodeDecodeError):
+        record_whatsapp_event(
+            level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.MALFORMED_PAYLOAD,
+            summary="Evolution envió un cuerpo que no es JSON válido.",
+        )
         return HttpResponseBadRequest()
-    if not isinstance(payload, dict) or payload.get("event") != "messages.upsert" or payload.get("instance") != os.environ.get("EVOLUTION_INSTANCE", "oftalvista"):
+    if not isinstance(payload, dict):
+        record_whatsapp_event(
+            level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.MALFORMED_PAYLOAD,
+            summary="El evento autenticado no contiene un objeto JSON.",
+        )
+        return HttpResponseBadRequest()
+    if payload.get("event") != "messages.upsert":
+        record_whatsapp_event(
+            level=WhatsAppEventLog.INFO, code=WhatsAppEventLog.IGNORED_EVENT,
+            summary="Se ignoró un evento que no corresponde a un mensaje entrante.",
+        )
+        return JsonResponse({"ok": True})
+    if payload.get("instance") != os.environ.get("EVOLUTION_INSTANCE", "oftalvista"):
+        record_whatsapp_event(
+            level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.WRONG_INSTANCE,
+            summary="Se ignoró un mensaje dirigido a otra instancia de Evolution.",
+        )
         return JsonResponse({"ok": True})
     data = payload.get("data")
     if not isinstance(data, dict):
+        record_whatsapp_event(
+            level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.MALFORMED_PAYLOAD,
+            summary="El mensaje no contiene la sección de datos esperada.",
+        )
         return HttpResponseBadRequest()
     key = data.get("key")
-    if not isinstance(key, dict) or key.get("fromMe") is not False:
+    if not isinstance(key, dict):
+        record_whatsapp_event(
+            level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.MALFORMED_PAYLOAD,
+            summary="El mensaje no incluye una clave válida de WhatsApp.",
+        )
+        return HttpResponseBadRequest()
+    if key.get("fromMe") is True:
         return JsonResponse({"ok": True})
+    if key.get("fromMe") is not False:
+        record_whatsapp_event(
+            level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.MALFORMED_PAYLOAD,
+            summary="El mensaje no indica si fue enviado por el paciente o por el consultorio.",
+            message_id=key.get("id", ""),
+        )
+        return HttpResponseBadRequest()
     jid = key.get("remoteJid", "")
     message_id = key.get("id", "")
-    if not isinstance(jid, str) or jid.endswith(("@g.us", "@broadcast")):
+    if not isinstance(jid, str):
+        record_whatsapp_event(
+            level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.MALFORMED_PAYLOAD,
+            summary="El mensaje no incluye un identificador de chat válido.", message_id=message_id,
+        )
+        return HttpResponseBadRequest()
+    if jid.endswith("@g.us"):
+        record_whatsapp_event(
+            level=WhatsAppEventLog.INFO, code=WhatsAppEventLog.IGNORED_GROUP,
+            summary="Se ignoró un mensaje de grupo; el bot atiende solo chats individuales.",
+            message_id=message_id,
+        )
+        return JsonResponse({"ok": True})
+    if jid.endswith(("@broadcast", "@newsletter")):
+        record_whatsapp_event(
+            level=WhatsAppEventLog.INFO, code=WhatsAppEventLog.IGNORED_BROADCAST,
+            summary="Se ignoró un estado, difusión o canal de WhatsApp.", message_id=message_id,
+        )
         return JsonResponse({"ok": True})
     if not re.fullmatch(r"[1-9]\d{7,14}@s\.whatsapp\.net", jid):
         if not jid.endswith("@lid"):
+            record_whatsapp_event(
+                level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.CONTACT_UNRESOLVED,
+                summary="No se pudo asociar el chat con un número telefónico compatible.",
+                message_id=message_id,
+            )
             return JsonResponse({"ok": True})
-        jid = key.get("remoteJidAlt", "")
-        if not isinstance(jid, str) or not re.fullmatch(r"[1-9]\d{7,14}@s\.whatsapp\.net", jid):
+        alternative_jid = key.get("remoteJidAlt", "")
+        if not isinstance(alternative_jid, str) or not re.fullmatch(r"[1-9]\d{7,14}@s\.whatsapp\.net", alternative_jid):
+            record_whatsapp_event(
+                level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.CONTACT_UNRESOLVED,
+                summary="El chat usa LID y Evolution no proporcionó su número alternativo.",
+                message_id=message_id,
+            )
             return JsonResponse({"ok": True})
+        jid = alternative_jid
     if not isinstance(message_id, str) or not 1 <= len(message_id) <= 150:
+        record_whatsapp_event(
+            level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.MALFORMED_PAYLOAD,
+            summary="El mensaje no incluye un identificador utilizable.", jid=jid,
+        )
         return HttpResponseBadRequest()
-    message = data.get("message") or {}
-    if not isinstance(message, dict):
-        return JsonResponse({"ok": True})
-    extended = message.get("extendedTextMessage")
-    body = message.get("conversation") or (extended.get("text") if isinstance(extended, dict) else None)
+    body, content_kind = extract_text_content(data.get("message"))
     if not isinstance(body, str) or not body.strip():
+        record_whatsapp_event(
+            level=WhatsAppEventLog.WARNING, code=WhatsAppEventLog.UNSUPPORTED_CONTENT,
+            summary=f"El bot no respondió porque recibió {content_kind}, no un texto compatible.",
+            jid=jid, message_id=message_id,
+        )
         return JsonResponse({"ok": True})
     phone = "+" + jid.split("@", 1)[0]
-    processed = process_message(phone, message_id, body)
+    try:
+        processed = process_message(phone, message_id, body)
+    except Exception as exc:
+        record_whatsapp_event(
+            level=WhatsAppEventLog.ERROR, code=WhatsAppEventLog.PROCESSING_ERROR,
+            summary="El bot no pudo procesar el mensaje por un error interno.",
+            jid=jid, message_id=message_id, error_type=type(exc).__name__,
+        )
+        return JsonResponse({"ok": False}, status=500)
     if processed:
         record, reply = processed
         record.reply_attempted_at = timezone.now()
         record.save(update_fields=["reply_attempted_at"])
         try:
             send_text(phone, reply)
-        except (requests.RequestException, WhatsAppConfigurationError, ValueError):
+        except (requests.RequestException, WhatsAppConfigurationError, ValueError) as exc:
             record.reply_error = True
             record.save(update_fields=["reply_error"])
+            record_whatsapp_event(
+                level=WhatsAppEventLog.ERROR, code=WhatsAppEventLog.REPLY_FAILED,
+                summary="La respuesta no fue aceptada de forma verificable por Evolution API.",
+                jid=jid, message_id=message_id, error_type=type(exc).__name__, inbound=record,
+            )
         else:
             record.reply_accepted_at = timezone.now()
             record.save(update_fields=["reply_accepted_at"])
+            record_whatsapp_event(
+                level=WhatsAppEventLog.SUCCESS, code=WhatsAppEventLog.REPLY_ACCEPTED,
+                summary="Evolution API aceptó la respuesta; esto no confirma entrega al teléfono.",
+                jid=jid, message_id=message_id, inbound=record,
+            )
+    else:
+        record_whatsapp_event(
+            level=WhatsAppEventLog.INFO, code=WhatsAppEventLog.DUPLICATE,
+            summary="Evolution repitió un evento ya procesado; no se respondió dos veces.",
+            jid=jid, message_id=message_id,
+        )
     response = JsonResponse({"ok": True})
     response["Cache-Control"] = "no-store"
     return response

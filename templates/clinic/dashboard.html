@@ -13,6 +13,8 @@
   <a class="stat-card" href="{% url 'appointments' %}?status=missed"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-users"/></svg></span><span class="stat-label">Inasistencias del mes</span></div><strong>{{ missed_rate }}<span class="stat-unit">%</span></strong><small>{{ missed_count }} cita{{ missed_count|pluralize }} no atendida{{ missed_count|pluralize }}</small></a>
 </div>
 
+{% if perms.clinic.access_technical_dashboard %}<a class="technical-dashboard-link" href="{% url 'technical_dashboard' %}"><span class="technical-dashboard-icon"><svg><use href="#icon-shield"/></svg></span><span><strong>Diagnóstico de WhatsApp</strong><small>{% if technical_open_events %}{{ technical_open_events }} incidencia{{ technical_open_events|pluralize }} pendiente{{ technical_open_events|pluralize }} de revisión.{% else %}No hay advertencias ni errores pendientes de revisión.{% endif %}</small></span><span class="pill {% if technical_open_events %}danger{% else %}success{% endif %}">{% if technical_open_events %}Revisar{% else %}Sin pendientes{% endif %}</span><svg class="row-arrow"><use href="#icon-chevron-right"/></svg></a>{% endif %}
+
 <div class="dashboard-grid">
   <section class="panel agenda-panel">
     <div class="panel-head"><div><h2>Agenda de citas</h2><p>Consulta y gestiona tus próximas atenciones</p></div><span class="month-pill"><svg><use href="#icon-calendar"/></svg>{{ selected_day|date:'F Y'|capfirst }}</span></div>

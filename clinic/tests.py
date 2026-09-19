@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 import requests
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
@@ -14,11 +15,12 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook
 from .importers import parse_row, read_rows
-from .models import ActivityLog, Appointment, ClinicalDocument, ClinicalEntry, Patient, PrintJob, RevenueEntry
+from .models import (ActivityLog, Appointment, ClinicalDocument, ClinicalEntry, Patient, PrintJob,
+                     RevenueEntry, TechnicalAccessCredential, WhatsAppEventLog)
 from .clinical_documents import attach_pdf, build_pdf
 from .forms import AppointmentForm
 from .reminders import reminder_display
-from .whatsapp import send_reminder
+from .whatsapp import send_reminder, send_text
 from . import ml
 
 class ClinicFlowTests(TestCase):
@@ -160,6 +162,13 @@ class ClinicFlowTests(TestCase):
         self.assertEqual(kwargs["json"]["number"], "51987654321")
         self.assertNotIn("motivo", kwargs["json"]["text"].lower())
 
+    @patch("clinic.whatsapp.requests.post")
+    def test_evolution_adapter_rejects_ambiguous_success_without_message_id(self, post):
+        post.return_value.json.return_value = {"status": "PENDING"}
+        with patch.dict("os.environ", {"EVOLUTION_API_KEY": "test-key", "EVOLUTION_INSTANCE": "oftalvista"}):
+            with self.assertRaisesRegex(ValueError, "identificador"):
+                send_text("+51987654321", "Mensaje de prueba")
+
     @patch("clinic.management.commands.run_reminders.connection", return_value="close")
     @patch("clinic.management.commands.run_reminders.send_reminder")
     def test_disconnected_whatsapp_does_not_consume_reminder(self, send, connected):
@@ -281,6 +290,12 @@ class WhatsAppBookingBotTests(TestCase):
         self.assertEqual(self.mock_send.call_count, 0)
         self.assertEqual(Patient.objects.count(), 0)
 
+    def test_missing_direction_is_rejected_and_recorded(self):
+        response, _ = self.webhook("cita", **{"data.key.fromMe": None})
+        self.assertEqual(response.status_code, 400)
+        self.mock_send.assert_not_called()
+        self.assertEqual(WhatsAppEventLog.objects.get().code, WhatsAppEventLog.MALFORMED_PAYLOAD)
+
     def test_lid_contact_uses_verified_alternative_jid(self):
         from .models import BookingConversation, InboundWhatsAppMessage
         response, _ = self.webhook("cita", **{
@@ -303,6 +318,27 @@ class WhatsAppBookingBotTests(TestCase):
         self.assertEqual(BookingConversation.objects.count(), 0)
         self.assertEqual(InboundWhatsAppMessage.objects.count(), 0)
         self.mock_send.assert_not_called()
+        event = WhatsAppEventLog.objects.get()
+        self.assertEqual(event.code, WhatsAppEventLog.CONTACT_UNRESOLVED)
+        self.assertEqual(event.contact_hint, "")
+
+    def test_ephemeral_text_is_unwrapped_and_answered(self):
+        response, _ = self.webhook("cita", **{
+            "data.message": {"ephemeralMessage": {"message": {"extendedTextMessage": {"text": "cita"}}}},
+        })
+        self.assertEqual(response.status_code, 200)
+        self.mock_send.assert_called_once()
+        self.assertEqual(WhatsAppEventLog.objects.get().code, WhatsAppEventLog.REPLY_ACCEPTED)
+
+    def test_button_and_list_responses_are_supported(self):
+        self.webhook("ignored", **{
+            "data.message": {"buttonsResponseMessage": {"selectedDisplayText": "cita"}},
+        })
+        self.webhook("ignored", **{
+            "data.message": {"listResponseMessage": {"singleSelectReply": {"selectedRowId": "cancelar"}}},
+        })
+        self.assertEqual(self.mock_send.call_count, 2)
+        self.assertEqual(WhatsAppEventLog.objects.filter(code=WhatsAppEventLog.REPLY_ACCEPTED).count(), 2)
 
     def test_new_patient_is_created_only_after_confirmation_without_opt_in(self):
         from .models import BookingConversation, InboundWhatsAppMessage
@@ -395,6 +431,7 @@ class WhatsAppBookingBotTests(TestCase):
                                     content_type="application/json", HTTP_X_OFTALVISTA_WEBHOOK_TOKEN=self.token)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.mock_send.call_count, 1)
+        self.assertTrue(WhatsAppEventLog.objects.filter(code=WhatsAppEventLog.DUPLICATE).exists())
 
     def test_delivery_failure_is_visible_without_retrying_or_rebooking(self):
         from .models import InboundWhatsAppMessage
@@ -403,6 +440,10 @@ class WhatsAppBookingBotTests(TestCase):
         record = InboundWhatsAppMessage.objects.get()
         self.assertTrue(record.reply_error)
         self.assertEqual(self.mock_send.call_count, 1)
+        event = WhatsAppEventLog.objects.get()
+        self.assertEqual(event.code, WhatsAppEventLog.REPLY_FAILED)
+        self.assertEqual(event.error_type, "Timeout")
+        self.assertNotIn(self.phone, event.summary)
 
     def test_hour_taken_before_confirmation_does_not_create_patient(self):
         self.start_flow()
@@ -451,6 +492,10 @@ class WhatsAppBookingBotTests(TestCase):
         response, _ = self.webhook("cita", **{"data.message": {"imageMessage": {"caption": "cita"}}})
         self.assertEqual(response.status_code, 200)
         self.mock_send.assert_not_called()
+        self.assertTrue(WhatsAppEventLog.objects.filter(code=WhatsAppEventLog.IGNORED_EVENT).exists())
+        unsupported = WhatsAppEventLog.objects.get(code=WhatsAppEventLog.UNSUPPORTED_CONTENT)
+        self.assertIn("imagen", unsupported.summary)
+        self.assertNotIn("cita", unsupported.summary)
 
     @patch("clinic.whatsapp.requests.post")
     def test_webhook_setup_uses_private_header_and_only_inbound_event(self, post):
@@ -795,3 +840,93 @@ class MedicalHistoryFlowTests(TestCase):
         response = browser.post(preview_url, {"reason": "**Prueba**"}, HTTP_X_CSRFTOKEN=token)
         self.assertEqual(response.status_code, 200)
         self.assertIn("<strong>Prueba</strong>", response.json()["html"])
+
+
+class TechnicalDiagnosticsTests(TestCase):
+    password = "TechAccess-Strong-486!"
+
+    def setUp(self):
+        self.superuser = get_user_model().objects.create_superuser(
+            "system-admin", "admin@example.test", "Admin-Strong-486!",
+        )
+        self.technician = get_user_model().objects.create_user(
+            "technician", password="User-Strong-486!",
+        )
+        permission = Permission.objects.get(codename="access_technical_dashboard")
+        self.technician.user_permissions.add(permission)
+        self.credential = TechnicalAccessCredential(updated_by=self.superuser)
+        self.credential.set_password(self.password)
+        self.credential.save()
+
+    def test_anonymous_user_is_sent_to_the_real_login_route(self):
+        response = self.client.get(reverse("technical_dashboard"))
+        self.assertRedirects(response, reverse("login") + "?next=/soporte/")
+
+    def unlock(self):
+        self.client.force_login(self.technician)
+        return self.client.post(reverse("technical_access"), {"password": self.password})
+
+    def test_user_without_permission_cannot_open_or_unlock_technical_area(self):
+        user = get_user_model().objects.create_user("reception-only", password="User-Strong-486!")
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(reverse("technical_access")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("technical_dashboard")).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("dashboard")), "Diagnóstico de WhatsApp")
+
+    def test_superuser_sets_hashed_password_and_invalidates_previous_unlock(self):
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.client.post(reverse("technical_access"), {"password": self.password}).status_code, 302)
+        new_password = "New-Tech-Access-975!"
+        response = self.client.post(reverse("technical_password"), {
+            "password": new_password, "password_confirmation": new_password,
+        })
+        self.assertRedirects(response, reverse("technical_access"))
+        self.credential.refresh_from_db()
+        self.assertNotEqual(self.credential.password_hash, new_password)
+        self.assertTrue(self.credential.check_password(new_password))
+        self.assertRedirects(self.client.get(reverse("technical_dashboard")), reverse("technical_access") + "?next=/soporte/")
+
+    @patch("clinic.views.webhook_status", return_value=True)
+    @patch("clinic.views.connection", return_value="open")
+    def test_technician_unlocks_dashboard_without_exposing_full_contact(self, connected, active):
+        event = WhatsAppEventLog.objects.create(
+            level=WhatsAppEventLog.ERROR,
+            code=WhatsAppEventLog.REPLY_FAILED,
+            summary="La respuesta no fue aceptada de forma verificable por Evolution API.",
+            contact_hint="***4321",
+            message_fingerprint="a" * 64,
+        )
+        self.assertRedirects(self.unlock(), reverse("technical_dashboard"))
+        self.assertContains(self.client.get(reverse("dashboard")), "1 incidencia pendiente")
+        response = self.client.get(reverse("technical_dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "***4321")
+        self.assertContains(response, "Evolution API")
+        self.assertNotContains(response, "+51987654321")
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertIn("private", response["Cache-Control"])
+        resolution = self.client.post(reverse("technical_event_resolve", args=[event.pk]), {"note": "Conexión revisada."})
+        self.assertRedirects(resolution, reverse("technical_dashboard"))
+        event.refresh_from_db()
+        self.assertEqual(event.resolved_by, self.technician)
+        self.assertIsNotNone(event.resolved_at)
+
+    def test_five_wrong_passwords_temporarily_lock_the_browser_session(self):
+        self.client.force_login(self.technician)
+        for _ in range(5):
+            response = self.client.post(reverse("technical_access"), {"password": "incorrect-password"})
+        self.assertContains(response, "cinco minutos")
+        response = self.client.post(reverse("technical_access"), {"password": self.password})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Demasiados intentos")
+
+    def test_worker_removes_diagnostics_after_thirty_days(self):
+        event = WhatsAppEventLog.objects.create(
+            level=WhatsAppEventLog.WARNING,
+            code=WhatsAppEventLog.UNSUPPORTED_CONTENT,
+            summary="Contenido no compatible.",
+        )
+        WhatsAppEventLog.objects.filter(pk=event.pk).update(created_at=timezone.now() - timedelta(days=31))
+        with patch.dict("os.environ", {"EVOLUTION_API_KEY": ""}):
+            call_command("run_reminders", "--once")
+        self.assertFalse(WhatsAppEventLog.objects.filter(pk=event.pk).exists())

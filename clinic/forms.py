@@ -1,4 +1,6 @@
 from django import forms
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from decimal import Decimal
 from datetime import timedelta
 from django.utils import timezone
@@ -172,3 +174,51 @@ class RevenueEntryForm(forms.ModelForm):
         if amount <= Decimal("0"):
             raise forms.ValidationError("El importe debe ser mayor que cero.")
         return amount
+
+
+class TechnicalUnlockForm(forms.Form):
+    password = forms.CharField(
+        label="Contraseña técnica",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password", "autofocus": True}),
+    )
+
+
+class TechnicalPasswordForm(forms.Form):
+    password = forms.CharField(
+        label="Nueva contraseña técnica",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    password_confirmation = forms.CharField(
+        label="Repite la contraseña",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+
+    def clean_password(self):
+        password = self.cleaned_data["password"]
+        try:
+            validate_password(password, user=self.user)
+        except DjangoValidationError as exc:
+            raise forms.ValidationError(exc.messages) from exc
+        return password
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("password") and cleaned.get("password_confirmation") != cleaned["password"]:
+            self.add_error("password_confirmation", "Las contraseñas no coinciden.")
+        return cleaned
+
+
+class TechnicalResolutionForm(forms.Form):
+    note = forms.CharField(
+        label="Nota de resolución",
+        required=False,
+        max_length=200,
+        widget=forms.TextInput(attrs={"placeholder": "Ej. Se reconectó el teléfono; no incluyas datos del paciente."}),
+    )

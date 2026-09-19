@@ -1,0 +1,37 @@
+{% extends 'clinic/base.html' %}
+{% block title %}Diagnóstico de WhatsApp{% endblock %}
+{% block breadcrumb %}Diagnóstico técnico{% endblock %}
+{% block content %}
+<div class="page-head"><div><span class="eyebrow green">SOPORTE · SOLO PERSONAL TÉCNICO</span><h1>Incidencias de WhatsApp</h1><p>Explica qué recibió el webhook y por qué el bot respondió, ignoró o falló. No almacena el texto de los chats.</p></div><div class="technical-head-actions">{% if user.is_superuser %}<a class="button secondary" href="{% url 'technical_password' %}">Cambiar contraseña</a>{% endif %}<form method="post" action="{% url 'technical_lock' %}">{% csrf_token %}<button class="button secondary" type="submit">Bloquear panel</button></form></div></div>
+
+<section class="technical-status-grid" aria-label="Estado técnico de las últimas 24 horas">
+  <div class="technical-status-card"><small>Respuestas aceptadas</small><strong>{{ accepted_24h }}</strong><span>Evolution las aceptó; no equivale a entrega.</span></div>
+  <div class="technical-status-card warning"><small>Advertencias</small><strong>{{ warnings_24h }}</strong><span>Mensajes ignorados o datos incompletos.</span></div>
+  <div class="technical-status-card danger"><small>Errores</small><strong>{{ errors_24h }}</strong><span>Fallos al procesar o responder.</span></div>
+  <div class="technical-status-card"><small>Por revisar</small><strong>{{ open_events }}</strong><span>Advertencias y errores aún abiertos.</span></div>
+</section>
+
+<section class="panel technical-health">
+  <div><span class="technical-health-dot {% if phone_state == 'open' %}ok{% else %}bad{% endif %}"></span><div><strong>Teléfono</strong><small>{% if phone_state == 'open' %}Conectado{% elif phone_state == 'missing' %}Sin instancia{% elif phone_state == 'unavailable' %}Evolution no disponible{% else %}Estado: {{ phone_state }}{% endif %}</small></div></div>
+  <div><span class="technical-health-dot {% if bot_active %}ok{% else %}bad{% endif %}"></span><div><strong>Webhook del bot</strong><small>{% if bot_active %}Configurado y activo{% else %}Inactivo o configuración distinta{% endif %}</small></div></div>
+  <div><strong>Retención</strong><small>Los eventos se eliminan automáticamente después de 30 días.</small></div>
+</section>
+
+<section class="panel table-panel">
+  <form class="filters technical-filters" method="get">
+    <select name="level" aria-label="Filtrar por nivel"><option value="">Todos los niveles</option>{% for value,label in levels %}<option value="{{ value }}" {% if level == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <select name="code" aria-label="Filtrar por causa"><option value="">Todas las causas</option>{% for value,label in codes %}<option value="{{ value }}" {% if code == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <select name="resolution" aria-label="Filtrar por revisión"><option value="all" {% if resolution == 'all' %}selected{% endif %}>Todas</option><option value="open" {% if resolution == 'open' %}selected{% endif %}>Por revisar</option><option value="resolved" {% if resolution == 'resolved' %}selected{% endif %}>Revisadas</option></select>
+    <button class="button secondary" type="submit">Aplicar filtros</button>
+  </form>
+  <div class="table-scroll"><table><thead><tr><th>Fecha</th><th>Nivel</th><th>Contacto</th><th>Causa y explicación</th><th>Estado</th></tr></thead><tbody>
+    {% for event in events %}<tr>
+      <td class="whitespace-nowrap">{{ event.created_at|date:'d/m/Y H:i:s' }}</td>
+      <td><span class="pill {% if event.level == 'error' %}danger{% elif event.level == 'warning' %}warning{% elif event.level == 'success' %}success{% else %}neutral{% endif %}">{{ event.get_level_display }}</span></td>
+      <td><strong>{{ event.contact_hint|default:'Sin número' }}</strong>{% if event.message_fingerprint %}<small class="table-subline">ID {{ event.message_fingerprint|slice:':10' }}</small>{% endif %}</td>
+      <td><strong>{{ event.get_code_display }}</strong><small class="technical-summary">{{ event.summary }}{% if event.error_type %} Tipo técnico: {{ event.error_type }}.{% endif %}</small></td>
+      <td>{% if event.resolved_at %}<span class="pill neutral">Revisada</span><small class="table-subline">{{ event.resolved_at|date:'d/m/Y H:i' }}{% if event.resolution_note %} · {{ event.resolution_note }}{% endif %}</small>{% elif event.level == 'success' or event.level == 'info' %}<span class="pill success">Sin acción</span>{% else %}<form class="technical-resolve" method="post" action="{% url 'technical_event_resolve' event.pk %}">{% csrf_token %}<input name="note" maxlength="200" placeholder="Nota opcional"><button class="button compact secondary" type="submit">Marcar revisada</button></form>{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="5" class="table-empty">No hay eventos con estos filtros.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

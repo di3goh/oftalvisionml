@@ -5,7 +5,7 @@ import requests
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
-from clinic.models import Appointment, BookingConversation, InboundWhatsAppMessage
+from clinic.models import Appointment, BookingConversation, InboundWhatsAppMessage, WhatsAppEventLog
 from clinic.reminders import reminder_window_hours
 from clinic.whatsapp import WhatsAppConfigurationError, connection, send_reminder
 
@@ -25,6 +25,7 @@ class Command(BaseCommand):
     def run_cycle(self):
         now = timezone.now()
         if getattr(self, "last_bot_cleanup", None) != now.date():
+            WhatsAppEventLog.objects.filter(created_at__lt=now - timedelta(days=30)).delete()
             InboundWhatsAppMessage.objects.filter(created_at__lt=now - timedelta(days=30)).delete()
             BookingConversation.objects.filter(updated_at__lt=now - timedelta(days=30)).delete()
             self.last_bot_cleanup = now.date()

@@ -30,6 +30,7 @@
   <symbol id="icon-invoice" viewBox="0 0 24 24"><path d="M6 2h9l4 4v16H6zM14 2v5h5M9 12h7M9 16h7"/></symbol>
   <symbol id="icon-activity" viewBox="0 0 24 24"><path d="M12 8v5l3 2M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></symbol>
   <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 2 5.4M20 4v7h-7"/></symbol>
+  <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5.2-3.4 8.5-8 10-4.6-1.5-8-4.8-8-10V6l8-3Z"/><path d="M9 12h6M12 9v6"/></symbol>
 </svg>
 {% if user.is_authenticated %}
 <div class="app-shell">
@@ -48,6 +49,7 @@
       <div class="nav-caption section">ADMINISTRACIÓN</div>
       {% if perms.clinic.view_revenueentry %}<a href="{% url 'revenue_entries' %}" class="{% if 'revenue' in request.resolver_match.url_name %}active{% endif %}"><svg class="nav-icon"><use href="#icon-invoice"/></svg> Facturación</a>{% endif %}
       {% if perms.clinic.view_activitylog %}<a href="{% url 'activity_logs' %}" class="{% if request.resolver_match.url_name == 'activity_logs' %}active{% endif %}"><svg class="nav-icon"><use href="#icon-activity"/></svg> Registro de actividades</a>{% endif %}
+      {% if perms.clinic.access_technical_dashboard %}<a href="{% url 'technical_dashboard' %}" class="{% if 'technical_' in request.resolver_match.url_name %}active{% endif %}"><svg class="nav-icon"><use href="#icon-shield"/></svg> Diagnóstico técnico</a>{% endif %}
     </nav>
     <div class="sidebar-bottom"><div class="avatar">{{ user.username|first|upper }}</div><div class="user-info"><strong>{{ user.get_full_name|default:user.username }}</strong><small>Cuenta interna</small></div>
       <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button title="Cerrar sesión" aria-label="Cerrar sesión" class="logout"><svg><use href="#icon-logout"/></svg></button></form></div>
