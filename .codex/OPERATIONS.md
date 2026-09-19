@@ -2,7 +2,7 @@
 
 ## Arranque local
 
-La configuración de muestra está en `.env.example`. Crea un `.env` privado con claves seguras y `DATABASE_URL` coherente con `POSTGRES_PASSWORD`. Nunca copies valores reales a documentación. El despliegue local usa `docker compose up --build -d`; la app queda en `http://localhost:8000/ingresar/` y Evolution API en localhost:8080. Se requiere un superusuario Django para entrar. El vínculo WhatsApp necesita QR y acción con el teléfono del consultorio.
+La configuración de muestra está en `.env.example`. `start.sh` para Linux y `start.bat` (que ejecuta `start.ps1`) para Windows son los puntos de entrada recomendados: validan Docker, crean un `.env` privado con secretos aleatorios si falta, ejecutan `docker compose up --build -d`, esperan a Django y comprueban el acceso. `--no-build` en Linux y `-NoBuild` en Windows permiten reutilizar las imágenes locales. Los scripts nunca reemplazan un `.env` existente ni eliminan volúmenes. La app queda en `http://localhost:8000/ingresar/` y Evolution API en localhost:8080. Se requiere un superusuario Django para entrar. El vínculo WhatsApp necesita QR y acción con el teléfono del consultorio.
 
 `compose.yaml` define los servicios `db`, `web`, `reminders`, `evolution-db`, `evolution-redis` y `evolution`. Los volúmenes de PostgreSQL, Redis/instancias de Evolution y `models/` contienen estado importante. No ejecutes `docker compose down -v`, borres volúmenes ni reemplaces artefactos reales por un modelo demo sin decisión explícita del usuario.
 
@@ -11,6 +11,8 @@ El volumen `media_data` conserva los PDFs privados de la cola de impresión. Inc
 ## Comandos seguros habituales
 
 ```bash
+./start.sh
+./start.sh --no-build
 docker compose ps
 docker compose logs --tail=100 web
 docker compose exec -T web python manage.py check

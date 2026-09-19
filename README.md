@@ -4,10 +4,25 @@ Panel privado para gestionar pacientes y citas, estimar riesgo de inasistencia, 
 
 ## Iniciar
 
-1. Copia `.env.example` a `.env`. Define `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `EVOLUTION_DB_PASSWORD`, `EVOLUTION_API_KEY` y un `WHATSAPP_WEBHOOK_TOKEN` independiente con valores largos y privados. Ajusta `DATABASE_URL` para que use la contraseña PostgreSQL. No publiques `.env`.
-2. Ejecuta `docker compose up --build -d`.
-3. Ejecuta `docker compose exec web python manage.py createsuperuser` para crear la cuenta interna. En la instalación preparada en este equipo ya existe el usuario `admin`; su contraseña inicial está en el archivo local privado `.initial-admin-password`. Cámbiala en `/admin/password_change/` después de ingresar y elimina ese archivo cuando ya no la necesites.
-4. Abre `http://localhost:8000/ingresar/`.
+Con Docker iniciado, usa el lanzador de tu sistema operativo desde la raíz del proyecto:
+
+```bash
+# Linux
+./start.sh
+```
+
+```powershell
+# Windows
+.\start.bat
+```
+
+El lanzador comprueba Docker y Compose, crea un `.env` privado con credenciales aleatorias si todavía no existe, construye e inicia todos los servicios, espera a Django y verifica el acceso web. En arranques posteriores puedes omitir la reconstrucción con `./start.sh --no-build` en Linux o `.\start.bat -NoBuild` en Windows. `start.bat` delega la ejecución en `start.ps1`; también puedes invocar este último directamente desde PowerShell. Los scripts conservan las bases de datos, documentos, modelos e instancia de WhatsApp existentes.
+
+También puedes hacerlo manualmente: copia `.env.example` a `.env`, reemplaza sus claves de ejemplo y mantén `DATABASE_URL` coherente con `POSTGRES_PASSWORD`; luego ejecuta `docker compose up --build -d`. No publiques `.env`.
+
+En una instalación nueva, ejecuta una sola vez `docker compose exec web python manage.py createsuperuser` para crear la cuenta interna. En la instalación preparada en este equipo ya existe el usuario `admin`; su contraseña inicial está en el archivo local privado `.initial-admin-password`. Cámbiala en `/admin/password_change/` después de ingresar y elimina ese archivo cuando ya no la necesites.
+
+Abre `http://localhost:8000/ingresar/`.
 
 Los puertos 8000 y 8080 solo escuchan en localhost. Para acceso remoto, usa un proxy HTTPS y configura los hosts/orígenes permitidos y `DJANGO_SECURE_COOKIES=1`. El CSS se compila con Tailwind v4 en la construcción de Docker; para desarrollo local ejecuta `npm ci && npm run build:css`.
 
