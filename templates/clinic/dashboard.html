@@ -26,11 +26,16 @@
       {% for item in day_appointments %}<a class="agenda-item" href="{% url 'appointment_edit' item.pk %}">
         <span class="person-avatar">{{ item.patient.full_name|first|upper }}</span>
         <span class="agenda-person"><strong>{{ item.patient.full_name }}</strong><small>{{ item.reason|default:'Consulta oftalmológica' }}</small></span>
+<<<<<<< HEAD
         <span class="agenda-meta">
           <span class="agenda-hour"><svg><use href="#icon-clock"/></svg>{{ item.starts_at|date:'g:i a' }}</span>
           {% if item.risk_probability is not None %}<span class="agenda-risk {% if item.risk_level == 'Alto' %}danger{% elif item.risk_level == 'Medio' %}warning{% else %}success{% endif %}" title="Probabilidad estimada de inasistencia">Riesgo {{ item.risk_level }} · {{ item.risk_percent }}%</span>{% endif %}
           <span class="pill agenda-status {% if item.status == 'attended' %}success{% elif item.status == 'missed' %}danger{% elif item.status == 'cancelled' %}neutral{% else %}scheduled{% endif %}">{{ item.get_status_display }}</span>
         </span>
+=======
+        <span class="agenda-hour"><svg><use href="#icon-clock"/></svg>{{ item.starts_at|date:'g:i a' }}</span>
+        <span class="pill {% if item.status == 'attended' %}success{% elif item.status == 'missed' %}danger{% elif item.status == 'cancelled' %}neutral{% else %}scheduled{% endif %}">{{ item.get_status_display }}</span>
+>>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
       </a>{% endfor %}
     </div>{% else %}<div class="empty-state"><div class="empty-icon"><svg><use href="#icon-calendar"/></svg></div><strong>Sin citas para este día</strong><p>La agenda está libre. Puedes elegir otro día o programar una cita.</p><a href="{% url 'appointment_new' %}" class="button secondary">Programar cita</a></div>{% endif %}
   </section>

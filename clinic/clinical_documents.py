@@ -99,6 +99,7 @@ def build_pdf(document):
         c.drawString(margin + 67 * mm, y - 5 * mm, "POSOLOGÍA")
         c.drawString(margin + 132 * mm, y - 5 * mm, "VÍA")
         y -= 15 * mm
+<<<<<<< HEAD
         medications = payload.get("medications") or [{field: payload.get(field, "") for field in ("medication", "presentation", "dose", "frequency", "duration", "route")}]
         for medication in medications:
             c.setFont("Helvetica-Bold", 10)
@@ -114,6 +115,18 @@ def build_pdf(document):
         c.setFont("Helvetica-Bold", 9)
         c.drawString(margin, y - 4 * mm, "Advertencias")
         y = _paragraph(c, payload.get("warnings"), margin, y - 10 * mm, page_width - 2 * margin)
+=======
+        c.setFont("Helvetica-Bold", 10)
+        c.drawString(margin + 4 * mm, y, payload.get("medication", "Medicamento"))
+        c.setFont("Helvetica", 9)
+        posology = " · ".join(filter(None, [payload.get("presentation"), payload.get("dose"), payload.get("frequency"), payload.get("duration")]))
+        _paragraph(c, posology, margin + 67 * mm, y, 58 * mm)
+        c.drawString(margin + 132 * mm, y, payload.get("route", "Oral"))
+        y -= 24 * mm
+        c.setFont("Helvetica-Bold", 9)
+        c.drawString(margin, y, "Indicaciones especiales y advertencias")
+        y = _paragraph(c, " ".join(filter(None, [payload.get("instructions"), payload.get("warnings")])), margin, y - 6 * mm, page_width - 2 * margin)
+>>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
     elif document.document_type == "optical":
         c.setFont("Helvetica-Bold", 8)
         c.drawString(margin + 4 * mm, y - 5 * mm, "PARÁMETRO")
@@ -133,9 +146,12 @@ def build_pdf(document):
         c.setFont("Helvetica", 9)
         specs = f"DP: {payload.get('pupillary_distance', '—')} · Lente: {payload.get('lens_type', '—')} · Material: {payload.get('material', '—')} · Tratamiento: {payload.get('treatment', '—')}"
         y = _paragraph(c, specs, margin, y - 10 * mm, page_width - 2 * margin)
+<<<<<<< HEAD
         c.setFont("Helvetica-Bold", 9)
         c.drawString(margin, y - 4 * mm, "Observaciones")
         y = _paragraph(c, payload.get("observations"), margin, y - 10 * mm, page_width - 2 * margin)
+=======
+>>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
     elif document.document_type == "consultation":
         c.setFont("Helvetica-Bold", 9)
         c.drawString(margin, y - 5 * mm, "RESUMEN DE ATENCIÓN")

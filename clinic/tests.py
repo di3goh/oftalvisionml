@@ -3,7 +3,10 @@ from datetime import date
 from decimal import Decimal
 from io import BytesIO
 import tempfile
+<<<<<<< HEAD
 from pathlib import Path
+=======
+>>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
 from unittest.mock import patch
 import requests
 from django.contrib.auth import get_user_model
@@ -15,8 +18,12 @@ from django.utils import timezone
 from openpyxl import Workbook
 from .importers import parse_row, read_rows
 from .models import ActivityLog, Appointment, ClinicalDocument, ClinicalEntry, Patient, PrintJob, RevenueEntry
+<<<<<<< HEAD
 from .clinical_documents import attach_pdf, build_pdf
 from .forms import AppointmentForm
+=======
+from .clinical_documents import build_pdf
+>>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
 from .reminders import reminder_display
 from .whatsapp import send_reminder
 from . import ml
@@ -93,6 +100,7 @@ class ClinicFlowTests(TestCase):
         self.assertEqual(response.context["week_missed_rate"], 0)
         self.assertContains(response, "Agenda de citas")
         self.assertContains(response, "Resumen de citas")
+<<<<<<< HEAD
 
     def test_dashboard_shows_saved_appointment_risk(self):
         self.client.force_login(self.user)
@@ -107,6 +115,8 @@ class ClinicFlowTests(TestCase):
         )
         response = self.client.get(reverse("dashboard"), {"day": selected.isoformat()})
         self.assertContains(response, "Riesgo Alto · 78%")
+=======
+>>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
 
     @patch.dict("os.environ", {"REMINDER_HOURS_BEFORE": "24"})
     def test_reminder_schedule_and_admin_status(self):
@@ -560,6 +570,7 @@ class AdministrationModulesTests(TestCase):
         )
         self.assertTrue(build_pdf(document).startswith(b"%PDF-"))
 
+<<<<<<< HEAD
     def test_clinical_document_uses_readable_download_filename_for_every_type(self):
         patient = Patient.objects.create(full_name="Daniel Infante")
         appointment = Appointment.objects.create(patient=patient, starts_at=timezone.now())
@@ -583,6 +594,8 @@ class AdministrationModulesTests(TestCase):
         self.assertEqual([item["medication"] for item in document.payload["medications"]], ["Gota A", "Gota B"])
         self.assertTrue(document.pdf.read().startswith(b"%PDF-"))
 
+=======
+>>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
     def test_clinical_document_can_be_generated_and_sent_to_print_queue(self):
         self.client.force_login(self.admin)
         patient = Patient.objects.create(full_name="Paciente Documento")
@@ -598,10 +611,14 @@ class AdministrationModulesTests(TestCase):
             "action": "send",
             "target_floor": "3",
         })
+<<<<<<< HEAD
         self.assertRedirects(
             response,
             f"{reverse('clinical_documents', args=[appointment.pk])}?type={ClinicalDocument.EXAMS}",
         )
+=======
+        self.assertRedirects(response, reverse("print_queue"))
+>>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
         document = ClinicalDocument.objects.get(appointment=appointment)
         self.assertEqual(document.status, ClinicalDocument.SENT_TO_PRINT)
         self.assertTrue(document.pdf.read().startswith(b"%PDF-"))
@@ -609,6 +626,7 @@ class AdministrationModulesTests(TestCase):
         self.assertEqual(job.target_floor, 3)
         self.assertTrue(job.document.read().startswith(b"%PDF-"))
 
+<<<<<<< HEAD
     def test_medical_leave_allows_a_past_start_date(self):
         self.client.force_login(self.admin)
         patient = Patient.objects.create(full_name="Paciente Descanso")
@@ -644,6 +662,8 @@ class AdministrationModulesTests(TestCase):
             f"{reverse('clinical_documents', args=[appointment.pk])}?type={ClinicalDocument.MEDICAL_LEAVE}",
         )
 
+=======
+>>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
 
 class MedicalHistoryFlowTests(TestCase):
     def setUp(self):
