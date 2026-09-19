@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal
 from io import BytesIO
 import tempfile
+from pathlib import Path
 from unittest.mock import patch
 import requests
 from django.contrib.auth import get_user_model
@@ -14,9 +15,11 @@ from django.utils import timezone
 from openpyxl import Workbook
 from .importers import parse_row, read_rows
 from .models import ActivityLog, Appointment, ClinicalDocument, ClinicalEntry, Patient, PrintJob, RevenueEntry
-from .clinical_documents import build_pdf
+from .clinical_documents import attach_pdf, build_pdf
+from .forms import AppointmentForm
 from .reminders import reminder_display
 from .whatsapp import send_reminder
+from . import ml
 
 class ClinicFlowTests(TestCase):
     def setUp(self):
@@ -38,12 +41,31 @@ class ClinicFlowTests(TestCase):
         self.assertEqual(Appointment.objects.count(), 1)
         self.assertContains(self.client.get(reverse("appointments")), "Ana Prueba")
 
+    def test_new_appointment_saves_probability_and_risk_level(self):
+        self.client.force_login(self.user)
+        patient = Patient.objects.create(full_name="Paciente Riesgo", dni="12345678", age=35,
+                                         district="Lince", registered_sex=Patient.FEMALE)
+        starts = timezone.localtime(timezone.now() + timedelta(days=4)).replace(hour=11, minute=0)
+        prediction = {"probability": .78, "level": "Alto", "source": "modelo_inasistencia"}
+        with patch("clinic.views.appointment_prediction", return_value=prediction):
+            response = self.client.post(reverse("appointment_new"), {
+                "patient": patient.pk, "starts_at_0": starts.strftime("%Y-%m-%d"), "starts_at_1": "11:00",
+                "reason": "Control", "booking_channel": Appointment.IN_PERSON, "status": Appointment.SCHEDULED,
+            })
+        self.assertEqual(response.status_code, 302)
+        appointment = Appointment.objects.get(patient=patient)
+        self.assertEqual(appointment.risk_probability, .78)
+        self.assertEqual(appointment.risk_level, "Alto")
+        self.assertEqual(appointment.risk_source, "modelo_inasistencia")
+
     def test_upload_rejects_invalid_history_without_storing_patient(self):
         self.client.force_login(self.user)
-        file = SimpleUploadedFile("citas.csv", b"nombre,fecha_cita,fecha_reserva,faltas_previas,visitas_previas\nAna,2026-10-10 10:00,2026-10-01 09:00,2,1\n", content_type="text/csv")
-        with patch("clinic.views.model_info", return_value={"source": "demo_sintetico"}), patch("clinic.views.predict") as predicted:
+        content = ("edad,distrito,zona_lima,sexo_registrado,paciente_nuevo,citas_previas,inasistencias_previas,dias_anticipacion,dia_semana,canal_reserva\n"
+                   "35,Lince,Centro,femenino,0,1,2,7,Lunes,Presencial\n").encode()
+        file = SimpleUploadedFile("citas.csv", content, content_type="text/csv")
+        with patch("clinic.views.model_info", return_value={"source": "modelo_inasistencia"}), patch("clinic.views.predict") as predicted:
             response = self.client.post(reverse("predictions"), {"file": file})
-        self.assertContains(response, "inconsistente")
+        self.assertContains(response, "no pueden superar")
         predicted.assert_not_called()
         self.assertEqual(Patient.objects.count(), 0)
 
@@ -71,6 +93,20 @@ class ClinicFlowTests(TestCase):
         self.assertEqual(response.context["week_missed_rate"], 0)
         self.assertContains(response, "Agenda de citas")
         self.assertContains(response, "Resumen de citas")
+
+    def test_dashboard_shows_saved_appointment_risk(self):
+        self.client.force_login(self.user)
+        selected = date(2026, 10, 7)
+        patient = Patient.objects.create(full_name="Paciente con riesgo")
+        Appointment.objects.create(
+            patient=patient,
+            starts_at=timezone.make_aware(datetime(2026, 10, 7, 10, 0)),
+            risk_probability=.78,
+            risk_level="Alto",
+            risk_source="modelo_inasistencia",
+        )
+        response = self.client.get(reverse("dashboard"), {"day": selected.isoformat()})
+        self.assertContains(response, "Riesgo Alto · 78%")
 
     @patch.dict("os.environ", {"REMINDER_HOURS_BEFORE": "24"})
     def test_reminder_schedule_and_admin_status(self):
@@ -157,6 +193,46 @@ class ClinicFlowTests(TestCase):
         response = self.client.get(reverse("patients"), {"q": "luis PALOMINO"})
         self.assertEqual(list(response.context["patients"]), [selected])
 
+class MachineLearningIntegrationTests(TestCase):
+    class ExampleModel:
+        classes_ = [0, 1]
+        feature_names_in_ = ml.MODEL_FEATURES
+
+        def __init__(self):
+            self.frame = None
+
+        def predict_proba(self, frame):
+            self.frame = frame
+            return [[0.22, 0.78]]
+
+    def test_prediction_uses_exact_columns_and_returns_expected_structure(self):
+        values = {"edad": 35, "distrito": "Lince", "zona_lima": "Centro", "sexo_registrado": "femenino",
+                  "paciente_nuevo": 1, "citas_previas": 0, "inasistencias_previas": 0,
+                  "dias_anticipacion": 7, "dia_semana": "Lunes", "canal_reserva": "Presencial"}
+        model = self.ExampleModel()
+        with tempfile.NamedTemporaryFile() as artifact, patch.object(ml, "MODEL_PATH", Path(artifact.name)), patch("clinic.ml.joblib.load", return_value=model):
+            result = ml.predict(values)
+        self.assertEqual(list(model.frame.columns), ml.MODEL_FEATURES)
+        self.assertEqual(result["probabilidad_inasistencia"], .78)
+        self.assertEqual(result["nivel_riesgo"], "alto")
+        self.assertNotIn("nombre", model.frame.columns)
+        self.assertNotIn("dni", model.frame.columns)
+
+    def test_appointment_features_do_not_include_identifiers_or_clinical_data(self):
+        patient = Patient.objects.create(full_name="Paciente Prueba", age=42, district="Jesús María", registered_sex=Patient.FEMALE)
+        appointment = Appointment.objects.create(patient=patient, starts_at=timezone.now() + timedelta(days=5))
+        values = ml.appointment_features(appointment)
+        self.assertEqual(list(values), ml.MODEL_FEATURES)
+        self.assertEqual(values["distrito"], "Jesus Maria")
+        self.assertEqual(values["zona_lima"], "Centro")
+        self.assertTrue(values["paciente_nuevo"])
+
+    def test_missing_or_unknown_administrative_data_does_not_break_appointment(self):
+        patient = Patient.objects.create(full_name="Paciente Incompleto")
+        appointment = Appointment.objects.create(patient=patient, starts_at=timezone.now() + timedelta(days=2))
+        self.assertIsNone(ml.appointment_prediction(appointment))
+
+
 class WhatsAppBookingBotTests(TestCase):
     def setUp(self):
         self.token = "a" * 40
@@ -193,6 +269,7 @@ class WhatsAppBookingBotTests(TestCase):
         self.webhook("Ana Prueba")
         self.webhook(self.day.strftime("%d/%m/%Y"))
         self.webhook("10:00")
+        self.webhook("Control visual")
 
     def test_requires_private_token_and_ignores_outbound_and_group(self):
         import json
@@ -200,9 +277,32 @@ class WhatsAppBookingBotTests(TestCase):
         self.assertEqual(response.status_code, 403)
         response, _ = self.webhook("cita", **{"data.key.fromMe": True})
         self.assertEqual(response.status_code, 200)
-        self.webhook("cita", **{"data.key.remoteJid": "123456789@g.us"})
+        self.webhook("cita", **{"data.key.remoteJid": "123456789@g.us", "sender": self.phone[1:] + "@s.whatsapp.net"})
         self.assertEqual(self.mock_send.call_count, 0)
         self.assertEqual(Patient.objects.count(), 0)
+
+    def test_lid_contact_uses_verified_alternative_jid(self):
+        from .models import BookingConversation, InboundWhatsAppMessage
+        response, _ = self.webhook("cita", **{
+            "data.key.remoteJid": "198827407581197@lid",
+            "data.key.remoteJidAlt": self.phone[1:] + "@s.whatsapp.net",
+            "sender": "51900000000@s.whatsapp.net",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(BookingConversation.objects.get().phone, self.phone)
+        self.assertEqual(InboundWhatsAppMessage.objects.count(), 1)
+        self.mock_send.assert_called_once()
+
+    def test_lid_contact_without_alternative_jid_is_ignored(self):
+        from .models import BookingConversation, InboundWhatsAppMessage
+        response, _ = self.webhook("cita", **{
+            "data.key.remoteJid": "198827407581197@lid",
+            "sender": self.phone[1:] + "@s.whatsapp.net",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(BookingConversation.objects.count(), 0)
+        self.assertEqual(InboundWhatsAppMessage.objects.count(), 0)
+        self.mock_send.assert_not_called()
 
     def test_new_patient_is_created_only_after_confirmation_without_opt_in(self):
         from .models import BookingConversation, InboundWhatsAppMessage
@@ -215,8 +315,9 @@ class WhatsAppBookingBotTests(TestCase):
         appointment = Appointment.objects.select_related("patient").get()
         self.assertEqual(appointment.patient.full_name, "Ana Prueba")
         self.assertFalse(appointment.patient.whatsapp_opt_in)
+        self.assertEqual(appointment.reason, "Control visual")
         self.assertEqual(BookingConversation.objects.get().step, "idle")
-        self.assertEqual(InboundWhatsAppMessage.objects.count(), 6)
+        self.assertEqual(InboundWhatsAppMessage.objects.count(), 7)
         self.assertTrue(all(record.reply_accepted_at for record in InboundWhatsAppMessage.objects.all()))
 
     def test_existing_patient_is_reused_and_consent_is_explicit(self):
@@ -237,6 +338,7 @@ class WhatsAppBookingBotTests(TestCase):
         self.assertEqual(Appointment.objects.count(), 0)
         self.webhook(self.day.strftime("%d/%m/%Y"))
         self.webhook("10:00")
+        self.webhook("Control visual")
         self.webhook("no")
         self.assertEqual(Patient.objects.count(), 1)
         self.webhook("confirmar")
@@ -277,6 +379,7 @@ class WhatsAppBookingBotTests(TestCase):
         self.webhook("10:00")
         self.assertIn("ocupada", self.mock_send.call_args.args[1])
         self.webhook("10:30")
+        self.webhook("Control visual")
         self.webhook("no")
         self.webhook("confirmar")
         self.assertEqual(Appointment.objects.count(), 2)
@@ -319,6 +422,21 @@ class WhatsAppBookingBotTests(TestCase):
         self.webhook("confirmar")
         patient.refresh_from_db()
         self.assertFalse(patient.whatsapp_opt_in)
+
+    def test_bot_accepts_closing_time_and_records_a_brief_reason(self):
+        from .booking_bot import allowed_slot
+        closing = timezone.make_aware(datetime.combine(self.day, datetime.min.time().replace(hour=18)))
+        self.assertTrue(allowed_slot(closing))
+
+    def test_bot_reason_can_be_omitted(self):
+        self.webhook("cita")
+        self.webhook("Ana Prueba")
+        self.webhook(self.day.strftime("%d/%m/%Y"))
+        self.webhook("10:00")
+        self.webhook("omitir")
+        self.webhook("no")
+        self.webhook("confirmar")
+        self.assertEqual(Appointment.objects.get().reason, "")
 
     def test_cancel_stops_without_creating_records(self):
         self.webhook("quiero reservar")
@@ -442,6 +560,29 @@ class AdministrationModulesTests(TestCase):
         )
         self.assertTrue(build_pdf(document).startswith(b"%PDF-"))
 
+    def test_clinical_document_uses_readable_download_filename_for_every_type(self):
+        patient = Patient.objects.create(full_name="Daniel Infante")
+        appointment = Appointment.objects.create(patient=patient, starts_at=timezone.now())
+        for document_type, _label in ClinicalDocument.TYPE_CHOICES:
+            document = ClinicalDocument.objects.create(patient=patient, appointment=appointment, document_type=document_type)
+            self.assertRegex(document.download_filename, r"^Daniel_Infante_[A-Za-z]+_\d{8}\.pdf$")
+
+    def test_medication_document_accepts_multiple_medications(self):
+        self.client.force_login(self.admin)
+        patient = Patient.objects.create(full_name="Paciente Medicacion")
+        appointment = Appointment.objects.create(patient=patient, starts_at=timezone.now())
+        response = self.client.post(reverse("clinical_documents", args=[appointment.pk]), {
+            "document_type": ClinicalDocument.MEDICATIONS, "medication": ["Gota A", "Gota B"],
+            "presentation": ["0,5 %", "1 %"], "dose": ["1 gota", "2 gotas"],
+            "frequency": ["Cada 8 horas", "Cada 12 horas"], "duration": ["7 dias", "5 dias"],
+            "route": ["Oftalmica", "Oftalmica"], "instructions": "Conservar refrigerado.",
+            "warnings": "No compartir el frasco.", "action": "generate",
+        })
+        self.assertRedirects(response, reverse("clinical_documents", args=[appointment.pk]))
+        document = ClinicalDocument.objects.get(appointment=appointment)
+        self.assertEqual([item["medication"] for item in document.payload["medications"]], ["Gota A", "Gota B"])
+        self.assertTrue(document.pdf.read().startswith(b"%PDF-"))
+
     def test_clinical_document_can_be_generated_and_sent_to_print_queue(self):
         self.client.force_login(self.admin)
         patient = Patient.objects.create(full_name="Paciente Documento")
@@ -457,13 +598,51 @@ class AdministrationModulesTests(TestCase):
             "action": "send",
             "target_floor": "3",
         })
-        self.assertRedirects(response, reverse("print_queue"))
+        self.assertRedirects(
+            response,
+            f"{reverse('clinical_documents', args=[appointment.pk])}?type={ClinicalDocument.EXAMS}",
+        )
         document = ClinicalDocument.objects.get(appointment=appointment)
         self.assertEqual(document.status, ClinicalDocument.SENT_TO_PRINT)
         self.assertTrue(document.pdf.read().startswith(b"%PDF-"))
         job = PrintJob.objects.get()
         self.assertEqual(job.target_floor, 3)
         self.assertTrue(job.document.read().startswith(b"%PDF-"))
+
+    def test_medical_leave_allows_a_past_start_date(self):
+        self.client.force_login(self.admin)
+        patient = Patient.objects.create(full_name="Paciente Descanso")
+        appointment = Appointment.objects.create(patient=patient, starts_at=timezone.now())
+        past_start = timezone.localdate() - timedelta(days=4)
+        response = self.client.post(reverse("clinical_documents", args=[appointment.pk]), {
+            "document_type": ClinicalDocument.MEDICAL_LEAVE,
+            "diagnosis": "Recuperación clínica",
+            "leave_days": "3",
+            "leave_start": past_start.isoformat(),
+            "leave_end": (past_start + timedelta(days=2)).isoformat(),
+            "instructions": "Reposo",
+            "action": "generate",
+        })
+        self.assertRedirects(response, reverse("clinical_documents", args=[appointment.pk]))
+        document = ClinicalDocument.objects.get(appointment=appointment)
+        self.assertEqual(document.payload["leave_start"], past_start.isoformat())
+
+    def test_existing_document_send_returns_to_clinical_documents(self):
+        self.client.force_login(self.admin)
+        patient = Patient.objects.create(full_name="Paciente Impresión")
+        appointment = Appointment.objects.create(patient=patient, starts_at=timezone.now())
+        document = ClinicalDocument.objects.create(
+            patient=patient, appointment=appointment, document_type=ClinicalDocument.MEDICAL_LEAVE,
+            created_by=self.admin,
+        )
+        attach_pdf(document)
+        response = self.client.post(reverse("clinical_document_send_to_print", args=[document.pk]), {
+            "target_floor": "2",
+        })
+        self.assertRedirects(
+            response,
+            f"{reverse('clinical_documents', args=[appointment.pk])}?type={ClinicalDocument.MEDICAL_LEAVE}",
+        )
 
 
 class MedicalHistoryFlowTests(TestCase):

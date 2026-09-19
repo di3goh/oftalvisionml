@@ -1,56 +1,31 @@
 {% extends 'clinic/base.html' %}
 {% block breadcrumb %}Predicciones{% endblock %}
 {% block content %}
-<div class="page-head"><div>
-  <span class="eyebrow green">ANÁLISIS DE ASISTENCIA</span><h1>Predicciones</h1>
-  <p>Detecta citas que podrían necesitar una confirmación adicional.</p>
-</div></div>
+<div class="page-head"><div><span class="eyebrow green">ANÁLISIS DE ASISTENCIA</span><h1>Predicciones</h1><p>Identifica citas que podrían necesitar una confirmación administrativa adicional.</p></div></div>
+{% if recent_predictions %}<section class="panel results-panel"><div class="panel-head"><div><span class="eyebrow green">CITAS RECIENTES</span><h2>Riesgo calculado al registrar</h2><p>Solo para priorizar confirmaciones administrativas.</p></div></div><div class="table-scroll"><table><thead><tr><th>Paciente</th><th>Cita</th><th>Canal</th><th>Riesgo de inasistencia</th></tr></thead><tbody>{% for appointment in recent_predictions %}<tr><td><strong>{{ appointment.patient.full_name }}</strong></td><td>{{ appointment.starts_at|date:'d/m/Y H:i' }}</td><td>{{ appointment.get_booking_channel_display }}</td><td><span class="risk-value">{{ appointment.risk_percent }}%</span> <span class="pill {% if appointment.risk_level == 'Alto' %}danger{% elif appointment.risk_level == 'Medio' %}warning{% else %}success{% endif %}">{{ appointment.risk_level }}</span></td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
 <div class="prediction-grid">
   <section class="panel upload-panel">
-    <div class="upload-icon">✦</div><h2>Analizar un archivo</h2>
-    <p>Sube una tabla con citas. Aceptamos CSV, Excel (.xlsx) y PDF con tabla de texto.</p>
+    <div class="upload-icon">✦</div><h2>Probar casos sin datos personales</h2>
+    <p>Sube una tabla administrativa para verificar predicciones. No se crean pacientes ni citas.</p>
     <form method="post" enctype="multipart/form-data">{% csrf_token %}
       {% if form.non_field_errors %}<div class="message error">{{ form.non_field_errors }}</div>{% endif %}
-      <div class="upload-input" id="upload-zone">{{ form.file }}<label for="{{ form.file.id_for_label }}"><span class="upload-glyph">↥</span><strong id="upload-file-name">Selecciona o arrastra tu archivo aquí</strong><small>CSV, Excel o PDF · Máximo 5 MB y 200 filas</small></label></div>
+      <div class="upload-input" id="upload-zone">{{ form.file }}<label for="{{ form.file.id_for_label }}"><span class="upload-glyph">↥</span><strong id="upload-file-name">Selecciona o arrastra el archivo</strong><small>CSV, Excel o PDF · Máximo 5 MB y 200 filas</small></label></div>
       {% if form.file.errors %}<div class="field-error">{{ form.file.errors|striptags }}</div>{% endif %}
-      <button class="button primary full" type="submit">Analizar citas →</button>
+      <button class="button primary full" type="submit">Calcular riesgos →</button>
     </form>
-    <div class="template-hint"><strong>Columnas necesarias</strong>
-      <code>nombre, fecha_cita, fecha_reserva, faltas_previas, visitas_previas</code>
-      <small>Fechas: AAAA-MM-DD HH:MM. Los PDF escaneados requieren OCR previo.</small>
+    <div class="template-hint"><strong>Diez columnas exactas</strong>
+      <code>edad, distrito, zona_lima, sexo_registrado, paciente_nuevo, citas_previas, inasistencias_previas, dias_anticipacion, dia_semana, canal_reserva</code>
+      <small>No incluyas nombre, DNI, teléfono, diagnóstico, historia clínica, id_cita ni resultado_cita.</small>
     </div>
   </section>
   <aside class="model-card"><span class="eyebrow">ESTADO DEL MODELO</span>
     {% if info %}
-      <h3>{% if info.source == 'demo_sintetico' %}Modelo de demostración{% else %}Modelo con datos reales{% endif %}</h3>
-      <p>{% if info.source == 'demo_sintetico' %}Entrenado con datos sintéticos. Sus porcentajes ilustran el flujo y no están validados para decisiones reales.{% else %}Entrenado con historial de citas. Revisa su rendimiento antes de usar las probabilidades operativamente.{% endif %}</p>
-      <div class="model-metrics"><div><strong>{{ info.sample_count }}</strong><small>citas de entrenamiento</small></div><div><strong>{{ info.roc_auc|floatformat:2 }}</strong><small>AUC de prueba</small></div></div>
-      <small>Las señales describen los datos de entrada; no son causas clínicas.</small>
-    {% else %}
-      <h3>Modelo pendiente</h3><p>Entrena el modelo con historial etiquetado para activar la predicción.</p>
-    {% endif %}
-    <form method="post" action="{% url 'train_from_history' %}" class="train-form">{% csrf_token %}<button class="button secondary full" type="submit">Entrenar con mis citas →</button></form>
-    <small>Requiere 50 citas terminadas y al menos 10 asistencias y 10 ausencias.</small>
+      <h3>Random Forest activo</h3><p>Artefacto local: {{ info.artifact }}. Calcula riesgo administrativo al registrar una cita.</p>
+      <div class="model-metrics"><div><strong>10</strong><small>variables administrativas</small></div><div><strong>Activo</strong><small>estado</small></div></div>
+      <small>No usa identificadores ni información clínica. Nunca debe usarse para negar o limitar atención.</small>
+    {% else %}<h3>Modelo no disponible</h3><p>Coloca el artefacto validado en <code>models/modelo_inasistencia.joblib</code>.</p>{% endif %}
   </aside>
 </div>
-{% if results %}
-<section class="panel results-panel">
-  <div class="panel-head"><div><span class="eyebrow green">RESULTADOS</span><h2>{{ results|length }} citas analizadas</h2></div>
-    <a class="button secondary" href="{% url 'predictions_download' %}">↓ Descargar CSV</a></div>
-  <div class="table-scroll"><table><thead><tr><th>Paciente / fila</th><th>Fecha</th><th>Riesgo de faltar</th><th>Señales observadas</th></tr></thead><tbody>
-    {% for row in results %}<tr><td><strong>{{ row.name }}</strong></td><td>{{ row.date|default:'—' }}</td>
-      <td>{% if row.error %}<span class="pill danger">Error</span>{% else %}<span class="risk-value">{{ row.probability }}%</span> <span class="pill {% if row.level == 'Alto' %}danger{% elif row.level == 'Medio' %}warning{% else %}success{% endif %}">{{ row.level }}</span>{% endif %}</td>
-      <td>{% if row.error %}{{ row.error }}{% else %}{{ row.signals }}{% endif %}</td></tr>{% endfor %}
-  </tbody></table></div>
-</section>
-{% endif %}
-<script>
-  const input = document.getElementById('{{ form.file.id_for_label }}');
-  const zone = document.getElementById('upload-zone');
-  const name = document.getElementById('upload-file-name');
-  input?.addEventListener('change', () => { name.textContent = input.files?.[0]?.name || 'Selecciona o arrastra tu archivo aquí'; });
-  ['dragenter', 'dragover'].forEach(type => zone?.addEventListener(type, event => { event.preventDefault(); zone.classList.add('dragging'); }));
-  ['dragleave', 'drop'].forEach(type => zone?.addEventListener(type, event => { event.preventDefault(); zone.classList.remove('dragging'); }));
-  zone?.addEventListener('drop', event => { if (event.dataTransfer?.files?.length) { input.files = event.dataTransfer.files; name.textContent = input.files[0].name; } });
-</script>
+{% if results %}<section class="panel results-panel"><div class="panel-head"><div><span class="eyebrow green">PRUEBA POR ARCHIVO</span><h2>{{ results|length }} filas analizadas</h2></div><a class="button secondary" href="{% url 'predictions_download' %}">↓ Descargar CSV</a></div><div class="table-scroll"><table><thead><tr><th>Fila</th><th>Riesgo de inasistencia</th><th>Señales administrativas</th></tr></thead><tbody>{% for row in results %}<tr><td><strong>{{ row.name }}</strong></td><td>{% if row.error %}<span class="pill danger">Error</span>{% else %}<span class="risk-value">{{ row.probability }}%</span> <span class="pill {% if row.level == 'Alto' %}danger{% elif row.level == 'Medio' %}warning{% else %}success{% endif %}">{{ row.level }}</span>{% endif %}</td><td>{% if row.error %}{{ row.error }}{% else %}{{ row.signals }}{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+<script>const input=document.getElementById('{{ form.file.id_for_label }}'),zone=document.getElementById('upload-zone'),name=document.getElementById('upload-file-name');input?.addEventListener('change',()=>{name.textContent=input.files?.[0]?.name||'Selecciona o arrastra el archivo'});['dragenter','dragover'].forEach(type=>zone?.addEventListener(type,event=>{event.preventDefault();zone.classList.add('dragging')}));['dragleave','drop'].forEach(type=>zone?.addEventListener(type,event=>{event.preventDefault();zone.classList.remove('dragging')}));zone?.addEventListener('drop',event=>{if(event.dataTransfer?.files?.length){input.files=event.dataTransfer.files;name.textContent=input.files[0].name}});</script>
 {% endblock %}

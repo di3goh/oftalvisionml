@@ -11,11 +11,11 @@ class PatientForm(forms.ModelForm):
 
     class Meta:
         model = Patient
-        fields = ["full_name", "dni", "age", "district", "phone", "whatsapp_opt_in", "notes"]
+        fields = ["full_name", "dni", "age", "district", "registered_sex", "phone", "whatsapp_opt_in", "notes"]
         widgets = {
             "dni": forms.TextInput(attrs={"inputmode": "numeric", "maxlength": "8", "placeholder": "8 dígitos"}),
             "age": forms.NumberInput(attrs={"min": "0", "max": "120", "placeholder": "Ej. 42"}),
-            "district": forms.TextInput(attrs={"placeholder": "Opcional"}),
+            "district": forms.TextInput(attrs={"placeholder": "Selecciona o escribe tu distrito", "list": "lima-districts", "autocomplete": "address-level2"}),
             "phone": forms.TextInput(attrs={"inputmode": "tel", "placeholder": "984 838 322"}),
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
@@ -64,7 +64,7 @@ class AppointmentForm(forms.ModelForm):
 
     class Meta:
         model = Appointment
-        fields = ["patient", "starts_at", "reason", "status"]
+        fields = ["patient", "starts_at", "reason", "booking_channel", "status"]
         labels = {"patient": "Paciente"}
 
     def clean_starts_at(self):
@@ -72,6 +72,16 @@ class AppointmentForm(forms.ModelForm):
         if value.year < 2000 or value.year > 2100:
             raise forms.ValidationError("Seleccione una fecha válida.")
         return value
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["booking_channel"].required = False
+        # The split widget must receive local time, not the UTC database value.
+        if self.instance.pk and self.instance.starts_at:
+            self.initial["starts_at"] = timezone.localtime(self.instance.starts_at)
+
+    def clean_booking_channel(self):
+        return self.cleaned_data.get("booking_channel") or Appointment.IN_PERSON
 
     def clean(self):
         cleaned = super().clean()

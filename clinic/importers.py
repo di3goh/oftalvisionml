@@ -7,8 +7,10 @@ from openpyxl import load_workbook
 
 MAX_ROWS = 200
 REQUIRED = {"nombre", "fecha_cita", "fecha_reserva", "faltas_previas", "visitas_previas"}
+MODEL_REQUIRED = {"edad", "distrito", "zona_lima", "sexo_registrado", "paciente_nuevo", "citas_previas",
+                  "inasistencias_previas", "dias_anticipacion", "dia_semana", "canal_reserva"}
 
-def read_rows(upload):
+def read_rows(upload, required=None):
     name = upload.name.lower()
     if name.endswith(".csv"):
         content = upload.read().decode("utf-8-sig")
@@ -36,10 +38,16 @@ def read_rows(upload):
         raise ValueError("No se encontraron filas de datos. Los PDF escaneados necesitan OCR previo.")
     if len(rows) > MAX_ROWS:
         raise ValueError(f"Máximo {MAX_ROWS} filas por archivo.")
-    missing = REQUIRED - set(rows[0])
+    missing = (required or REQUIRED) - set(rows[0])
     if missing:
         raise ValueError("Faltan columnas: " + ", ".join(sorted(missing)))
     return rows
+
+
+def parse_model_row(row):
+    from .ml import MODEL_FEATURES, validate_features
+    values = {column: row.get(column) for column in MODEL_FEATURES}
+    return validate_features(values)
 
 def parse_date(value):
     if isinstance(value, datetime):

@@ -13,15 +13,35 @@ Los puertos 8000 y 8080 solo escuchan en localhost. Para acceso remoto, usa un p
 
 ## Entrenar el modelo
 
-Para probar la interfaz sin datos reales: `docker compose exec web python manage.py train_attendance --demo`. Esto crea `models/attendance.joblib` y `models/attendance.json` en la carpeta local persistente `models/`. Ya se generó un modelo de demostración en esta instalación. La interfaz lo marca como **demostración**. Las métricas de datos sintéticos no validan su uso en pacientes reales.
+### Modelo principal de inasistencia
+
+El sistema usa exclusivamente `models/modelo_inasistencia.joblib` como modelo principal. Es un pipeline Random Forest de scikit-learn 1.9.1 y recibe un `DataFrame` con estas diez columnas exactas: `edad, distrito, zona_lima, sexo_registrado, paciente_nuevo, citas_previas, inasistencias_previas, dias_anticipacion, dia_semana, canal_reserva`.
+
+No copies al proyecto el Excel real de entrenamiento. El archivo no debe contener ni transmitir nombres, DNI, teléfonos, diagnósticos o historias clínicas. `id_cita` y `resultado_cita` tampoco se envían al modelo. El resultado solo prioriza recordatorios y seguimiento administrativo; nunca limita la atención.
+
+Para cargar o reemplazar el artefacto:
+
+1. Copia el archivo validado como `models/modelo_inasistencia.joblib`.
+2. Confirma que fue generado con scikit-learn 1.9.1 y que conserva su pipeline de preprocesamiento.
+3. Reconstruye el servicio: `docker compose up --build --force-recreate -d web`.
+4. Ejecuta `docker compose exec -T web python manage.py check` y `docker compose exec -T web python manage.py test`.
+5. Abre **Predicciones** y confirma que se muestre “Random Forest activo”. Al crear una cita con edad, distrito y sexo registrado completos, verifica que Citas muestre porcentaje y nivel Bajo, Medio o Alto.
+
+El modelo anterior, si existe, se conserva únicamente en `models/legacy/attendance.joblib`; no participa en las predicciones principales. Los comandos históricos de entrenamiento escriben en `models/legacy/` y no reemplazan el Random Forest.
+
+La prueba manual por archivo en **Predicciones** acepta CSV, Excel o PDF con las diez columnas administrativas mencionadas. No crea pacientes ni citas y no necesita información identificatoria.
+
+### Entrenamiento anterior (legado)
+
+`train_attendance --demo` queda disponible solo para compatibilidad y escribe en `models/legacy/`. Su resultado no se muestra ni se utiliza en las predicciones principales.
 
 Para entrenar con historial real: `docker compose exec web python manage.py train_attendance --csv /ruta/dentro/del/contenedor/historial.csv`. El archivo CSV necesita las columnas `nombre,fecha_cita,fecha_reserva,faltas_previas,visitas_previas,resultado`. Resultado: `asistio` o `falto`. Mínimo 50 citas y 10 de cada clase. `fecha_cita` y `fecha_reserva`: `AAAA-MM-DD HH:MM` o `DD/MM/AAAA HH:MM`.
 
-El modelo usa solo día, hora, anticipación de la reserva e historial de asistencia. No usa diagnósticos, edad ni sexo. El informe de entrenamiento incluye AUC y puntuación Brier en un conjunto de prueba separado. La predicción no es una decisión clínica: sirve para priorizar confirmaciones. Antes de depender de los porcentajes, valida el rendimiento con datos recientes del consultorio y revisa sesgos y cambios de comportamiento. Los datos subidos se procesan en memoria y no se guardan como archivos.
+El modelo principal usa exclusivamente las diez variables administrativas documentadas arriba. La predicción no es una decisión clínica: sirve para priorizar confirmaciones. Antes de depender de los porcentajes, valida su calibración y rendimiento con datos recientes del consultorio y revisa sesgos y cambios de comportamiento. Los archivos de prueba se procesan en memoria y no se guardan como cargas.
 
-También puedes registrar el resultado de cada cita en el panel y usar **Predicciones → Entrenar con mis citas** cuando existan suficientes resultados. El último 25 % de citas por fecha se usa como prueba.
+Registrar el resultado real de cada cita conserva historial para futuras validaciones, pero esta versión no reentrena automáticamente el Random Forest desde la interfaz.
 
-En Predicciones se pueden subir CSV, Excel `.xlsx` o PDF que contenga una tabla de texto con las cinco primeras columnas indicadas. Los PDF escaneados requieren OCR previo. Se limita a 5 MB, 10 páginas y 200 filas. Se puede descargar el resultado en CSV.
+En Predicciones se pueden subir CSV, Excel `.xlsx` o PDF con las diez columnas exactas. Los PDF escaneados requieren OCR previo. Se limita a 5 MB, 10 páginas y 200 filas. Se puede descargar el resultado en CSV.
 
 ## WhatsApp con Evolution API
 

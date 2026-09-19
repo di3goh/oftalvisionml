@@ -7,7 +7,7 @@ from clinic.importers import parse_row
 from clinic.ml import features, train
 
 class Command(BaseCommand):
-    help = "Train on labeled historical CSV or generate a clearly marked synthetic demo model."
+    help = "Generate an isolated legacy model; never replaces modelo_inasistencia.joblib."
 
     def add_arguments(self, parser):
         group = parser.add_mutually_exclusive_group(required=True)
@@ -47,4 +47,4 @@ class Command(BaseCommand):
             metrics = train(rows, source=source, chronological=not options["demo"])
         except ValueError as exc:
             raise CommandError(str(exc)) from exc
-        self.stdout.write(self.style.SUCCESS(f"Model trained: {metrics}"))
+        self.stdout.write(self.style.SUCCESS(f"Legacy model trained in models/legacy: {metrics}"))

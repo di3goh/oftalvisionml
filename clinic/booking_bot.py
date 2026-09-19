@@ -42,7 +42,7 @@ def bot_hours():
 def allowed_slot(starts):
     opening, closing = bot_hours()
     local = timezone.localtime(starts)
-    return (local.weekday() < 6 and opening <= local.hour < closing
+    return (local.weekday() < 6 and (opening <= local.hour < closing or (local.hour == closing and local.minute == 0))
             and local.minute in (0, 30) and local.second == 0)
 
 
@@ -51,14 +51,15 @@ def available_slots(day):
     occupied = set(Appointment.objects.filter(
         starts_at__date=day, status=Appointment.SCHEDULED).values_list("starts_at", flat=True))
     now = timezone.now()
-    return [slot for hour in range(opening, closing) for minute in (0, 30)
+    return [slot for hour in range(opening, closing + 1) for minute in (0, 30)
             if (slot := timezone.make_aware(datetime.combine(day, time(hour, minute)))) > now + timedelta(hours=1)
-            and slot not in occupied]
+            and allowed_slot(slot) and slot not in occupied]
 
 
 def reset(conversation):
     conversation.step = "idle"
     conversation.full_name = ""
+    conversation.appointment_reason = ""
     conversation.requested_date = None
     conversation.starts_at = None
     conversation.reminder_consent = None
@@ -125,6 +126,15 @@ def flow(conversation, incoming):
             choices = ", ".join(timezone.localtime(slot).strftime("%H:%M") for slot in others[:6])
             return f"Esa hora ya está ocupada. Puedes elegir {choices}, o indicar otra fecha."
         conversation.starts_at = starts
+        conversation.step = "reason"
+        return "Indica brevemente el motivo de tu cita (por ejemplo, control visual). No envíes diagnósticos ni detalles médicos. Si prefieres no indicarlo, responde OMITIR."
+    if conversation.step == "reason":
+        reason = " ".join(incoming.strip().split())
+        if normalized(reason) == "omitir":
+            reason = ""
+        elif len(reason) < 3 or len(reason) > 160:
+            return "Escribe un motivo breve de 3 a 160 caracteres, o responde OMITIR."
+        conversation.appointment_reason = reason
         conversation.step = "consent"
         return "¿Aceptas recibir recordatorios de esta cita por WhatsApp? Responde SÍ o NO. La reserva no depende de tu respuesta."
     if conversation.step == "consent":
@@ -157,7 +167,9 @@ def flow(conversation, incoming):
                     patient = Patient.objects.create(full_name=conversation.full_name,
                                                      phone=conversation.phone,
                                                      whatsapp_opt_in=bool(conversation.reminder_consent))
-                appointment = Appointment.objects.create(patient=patient, starts_at=conversation.starts_at)
+                appointment = Appointment.objects.create(patient=patient, starts_at=conversation.starts_at,
+                                                         reason=conversation.appointment_reason,
+                                                         booking_channel=Appointment.WHATSAPP)
         except IntegrityError:
             conversation.step = "time" if available_slots(conversation.requested_date) else "date"
             return "Ese horario acaba de ocuparse. Indica otra hora u otra fecha."
@@ -165,7 +177,8 @@ def flow(conversation, incoming):
             prediction = appointment_prediction(appointment)
             if prediction:
                 Appointment.objects.filter(pk=appointment.pk).update(
-                    risk_probability=prediction["probability"], risk_source=prediction["source"])
+                    risk_probability=prediction["probability"], risk_level=prediction["level"],
+                    risk_source=prediction["source"])
         except (OSError, ValueError, KeyError):
             # Prediction is optional; a booked appointment remains valid.
             pass

@@ -14,6 +14,7 @@ from django.db.models import Sum
 from django.db import transaction
 from django.http import FileResponse, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import csrf_exempt
@@ -21,7 +22,7 @@ from django.views.decorators.cache import never_cache
 from .forms import (AppointmentForm, ClinicalEntryForm, MedicalHistoryForm, PatientForm, PrintJobForm,
                     RevenueEntryForm, UploadForm)
 from .clinical_text import render_clinical_markdown
-from .importers import parse_row, read_rows
+from .importers import MODEL_REQUIRED, parse_model_row, parse_row, read_rows
 from .ml import appointment_prediction, features, model_info, predict, train
 from .models import (ActivityLog, Appointment, ClinicalDocument, ClinicalEntry, MedicalHistory, Patient, PrintJob, RevenueEntry,
                      BookingConversation, InboundWhatsAppMessage)
@@ -230,7 +231,8 @@ def appointments(request):
     if status in dict(Appointment.STATUS_CHOICES):
         records = records.filter(status=status)
     return render(request, "clinic/appointments.html", {"appointments": records.order_by("-starts_at")[:100],
-                  "query": query, "status": status, "statuses": Appointment.STATUS_CHOICES})
+                  "query": query, "status": status, "statuses": Appointment.STATUS_CHOICES,
+                  "now": timezone.now()})
 
 def save_appointment(form, user):
     appointment = form.save(commit=False)
@@ -247,8 +249,9 @@ def save_appointment(form, user):
     appointment.save()
     result = appointment_prediction(appointment)
     appointment.risk_probability = result["probability"] if result else None
+    appointment.risk_level = result["level"] if result else ""
     appointment.risk_source = result["source"] if result else ""
-    appointment.save(update_fields=["risk_probability", "risk_source"])
+    appointment.save(update_fields=["risk_probability", "risk_level", "risk_source"])
     log_activity(user, "created" if is_new else "updated", appointment,
                  "Cita registrada." if is_new else "Cita actualizada.")
     return appointment
@@ -261,7 +264,7 @@ def appointment_new(request):
         save_appointment(form, request.user)
         messages.success(request, "Cita programada.")
         return redirect("appointments")
-    return render(request, "clinic/form.html", {"form": form, "title": "Nueva cita", "back_url": "appointments", "submit_label": "Programar cita"})
+    return render(request, "clinic/form.html", {"form": form, "title": "Nueva cita", "back_url": "appointments", "submit_label": "Programar cita", "show_today_shortcut": True})
 
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -305,6 +308,15 @@ def clinical_documents(request, pk):
             return HttpResponseBadRequest()
         payload = {key: value.strip() for key, value in request.POST.items()
                    if key not in {"csrfmiddlewaretoken", "action", "document_type", "target_floor"}}
+        if document_type == ClinicalDocument.MEDICATIONS:
+            fields = ("medication", "presentation", "dose", "frequency", "duration", "route")
+            values = {field: request.POST.getlist(field) for field in fields}
+            count = min(max((len(items) for items in values.values()), default=0), 12)
+            payload["medications"] = [
+                {field: (values[field][index].strip() if index < len(values[field]) else "") for field in fields}
+                for index in range(count)
+                if any(index < len(values[field]) and values[field][index].strip() for field in fields)
+            ]
         document = ClinicalDocument.objects.create(
             appointment=appointment, patient=appointment.patient, document_type=document_type,
             payload=payload, created_by=request.user,
@@ -327,16 +339,16 @@ def clinical_documents(request, pk):
             job = PrintJob(
                 title=document.get_document_type_display(), patient=appointment.patient,
                 target_floor=floor, note=f"Documento {document.document_number}", created_by=request.user,
-                original_filename=f"{document.document_number}.pdf",
+                original_filename=document.download_filename,
             )
-            job.document.save(f"{document.document_number}.pdf", ContentFile(document.pdf.read()), save=False)
+            job.document.save(document.download_filename, ContentFile(document.pdf.read()), save=False)
             document.pdf.close()
             job.save()
             document.status = ClinicalDocument.SENT_TO_PRINT
             document.save(update_fields=["status", "updated_at"])
             log_activity(request.user, "sent_to_print", document, f"Documento clínico enviado al piso {floor}.")
             messages.success(request, "PDF generado y enviado a la cola de impresiones.")
-            return redirect("print_queue")
+            return redirect(f"{reverse('clinical_documents', args=[appointment.pk])}?type={document_type}")
         log_activity(request.user, "generated" if action == "generate" else "drafted", document,
                      "Documento clínico generado." if action == "generate" else "Borrador clínico guardado.")
         messages.success(request, "PDF generado." if action == "generate" else "Borrador guardado.")
@@ -359,7 +371,7 @@ def clinical_document_download(request, pk):
         return HttpResponseBadRequest("Este documento aún no tiene PDF.")
     log_activity(request.user, "downloaded", document, "PDF clínico abierto.")
     response = FileResponse(document.pdf.open("rb"), content_type="application/pdf", as_attachment=True,
-                            filename=f"{document.document_number}.pdf")
+                            filename=document.download_filename)
     response["Cache-Control"] = "no-store"
     return response
 
@@ -381,15 +393,15 @@ def clinical_document_send_to_print(request, pk):
     document.pdf.open("rb")
     job = PrintJob(title=document.get_document_type_display(), patient=document.patient, target_floor=floor,
                    note=f"Documento {document.document_number}", created_by=request.user,
-                   original_filename=f"{document.document_number}.pdf")
-    job.document.save(f"{document.document_number}.pdf", ContentFile(document.pdf.read()), save=False)
+                   original_filename=document.download_filename)
+    job.document.save(document.download_filename, ContentFile(document.pdf.read()), save=False)
     document.pdf.close()
     job.save()
     document.status = ClinicalDocument.SENT_TO_PRINT
     document.save(update_fields=["status", "updated_at"])
     log_activity(request.user, "sent_to_print", document, f"Documento clínico enviado al piso {floor}.")
     messages.success(request, "Documento enviado a la cola de impresiones.")
-    return redirect("print_queue")
+    return redirect(f"{reverse('clinical_documents', args=[document.appointment_id])}?type={document.document_type}")
 
 
 @login_required
@@ -435,7 +447,7 @@ def print_job_download(request, pk):
     job = get_object_or_404(PrintJob, pk=pk)
     log_activity(request.user, "downloaded", job, "Documento de la cola abierto para impresión.")
     response = FileResponse(job.document.open("rb"), content_type="application/pdf",
-                            as_attachment=True, filename=f"documento-{job.pk}.pdf")
+                            as_attachment=True, filename=job.original_filename or f"documento-{job.pk}.pdf")
     response["Cache-Control"] = "no-store"
     return response
 
@@ -530,12 +542,12 @@ def predictions(request):
             form.add_error(None, "Aún no hay un modelo entrenado. Entrene uno con datos históricos.")
         else:
             try:
-                rows = read_rows(form.cleaned_data["file"])
+                rows = read_rows(form.cleaned_data["file"], required=MODEL_REQUIRED)
                 for index, row in enumerate(rows, start=2):
                     try:
-                        name, starts, booked, missed, visits = parse_row(row)
-                        prediction = predict(starts, booked, missed, visits)
-                        results.append({"name": name, "date": timezone.localtime(starts).strftime("%d/%m/%Y %H:%M"),
+                        values = parse_model_row(row)
+                        prediction = predict(values)
+                        results.append({"name": f"Fila {index}", "date": "",
                                         "probability": round(prediction["probability"] * 100), "level": prediction["level"],
                                         "signals": ", ".join(prediction["signals"]), "error": ""})
                     except ValueError as exc:
@@ -543,26 +555,16 @@ def predictions(request):
                 request.session["prediction_results"] = results
             except (ValueError, UnicodeError, OSError, KeyError) as exc:
                 form.add_error("file", str(exc))
-    return render(request, "clinic/predictions.html", {"form": form, "results": results, "info": info})
+    recent_predictions = (Appointment.objects.select_related("patient")
+                          .filter(risk_probability__isnull=False, risk_source="modelo_inasistencia")
+                          .order_by("-created_at")[:20])
+    return render(request, "clinic/predictions.html", {"form": form, "results": results, "info": info,
+                                                        "recent_predictions": recent_predictions})
 
 @login_required
 @require_http_methods(["POST"])
 def train_from_history(request):
-    history = (Appointment.objects.select_related("patient")
-               .filter(status__in=[Appointment.ATTENDED, Appointment.MISSED])
-               .order_by("starts_at"))
-    rows = []
-    for appointment in history:
-        previous = appointment.patient.appointments.filter(starts_at__lt=appointment.booked_at)
-        missed = previous.filter(status=Appointment.MISSED).count()
-        visits = previous.filter(status__in=[Appointment.ATTENDED, Appointment.MISSED]).count()
-        rows.append((features(appointment.starts_at, appointment.booked_at, missed, visits),
-                     int(appointment.status == Appointment.MISSED)))
-    try:
-        metrics = train(rows, source="historico_real", chronological=True)
-        messages.success(request, f"Modelo entrenado con {metrics['sample_count']} citas. AUC de prueba: {metrics['roc_auc']:.2f}.")
-    except ValueError as exc:
-        messages.error(request, str(exc))
+    messages.error(request, "El modelo principal se carga desde models/modelo_inasistencia.joblib y no se reentrena desde esta pantalla.")
     return redirect("predictions")
 
 @login_required
@@ -573,10 +575,10 @@ def predictions_download(request):
         return redirect("predictions")
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["nombre", "fecha_cita", "riesgo_inasistencia_pct", "nivel", "senales", "error"])
+    writer.writerow(["fila", "riesgo_inasistencia_pct", "nivel", "senales", "error"])
     for row in results:
-        writer.writerow([row.get("name", ""), row.get("date", ""), row.get("probability", ""),
-                         row.get("level", ""), row.get("signals", ""), row.get("error", "")])
+        writer.writerow([row.get("name", ""), row.get("probability", ""), row.get("level", ""),
+                         row.get("signals", ""), row.get("error", "")])
     response = HttpResponse("\ufeff" + output.getvalue(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="predicciones.csv"'
     response["Cache-Control"] = "no-store"
@@ -647,8 +649,14 @@ def whatsapp_webhook(request):
         return JsonResponse({"ok": True})
     jid = key.get("remoteJid", "")
     message_id = key.get("id", "")
-    if not isinstance(jid, str) or not re.fullmatch(r"[1-9]\d{7,14}@s\.whatsapp\.net", jid):
+    if not isinstance(jid, str) or jid.endswith(("@g.us", "@broadcast")):
         return JsonResponse({"ok": True})
+    if not re.fullmatch(r"[1-9]\d{7,14}@s\.whatsapp\.net", jid):
+        if not jid.endswith("@lid"):
+            return JsonResponse({"ok": True})
+        jid = key.get("remoteJidAlt", "")
+        if not isinstance(jid, str) or not re.fullmatch(r"[1-9]\d{7,14}@s\.whatsapp\.net", jid):
+            return JsonResponse({"ok": True})
     if not isinstance(message_id, str) or not 1 <= len(message_id) <= 150:
         return HttpResponseBadRequest()
     message = data.get("message") or {}

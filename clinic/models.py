@@ -5,14 +5,19 @@ from django.core.validators import RegexValidator
 from django.db import models
 from django.utils import timezone
 from uuid import uuid4
+from unicodedata import normalize
 
 phone_validator = RegexValidator(r"^\+[1-9]\d{7,14}$", "Use formato internacional, por ejemplo +51987654321.")
 
 class Patient(models.Model):
+    MALE = "masculino"
+    FEMALE = "femenino"
+    SEX_CHOICES = [(MALE, "Masculino"), (FEMALE, "Femenino")]
     full_name = models.CharField("nombre completo", max_length=160)
     dni = models.CharField("DNI", max_length=8, blank=True)
     age = models.PositiveSmallIntegerField("edad", null=True, blank=True)
     district = models.CharField("distrito", max_length=100, blank=True)
+    registered_sex = models.CharField("sexo registrado", max_length=10, choices=SEX_CHOICES, blank=True)
     phone = models.CharField("WhatsApp", max_length=16, blank=True, validators=[phone_validator])
     whatsapp_opt_in = models.BooleanField("aceptó recordatorios por WhatsApp", default=False)
     notes = models.TextField("notas administrativas", blank=True)
@@ -29,13 +34,18 @@ class Appointment(models.Model):
     ATTENDED = "attended"
     MISSED = "missed"
     CANCELLED = "cancelled"
+    IN_PERSON = "presencial"
+    WHATSAPP = "whatsapp"
+    CHANNEL_CHOICES = [(IN_PERSON, "Presencial"), (WHATSAPP, "WhatsApp")]
     STATUS_CHOICES = [(SCHEDULED, "Programada"), (ATTENDED, "Asistió"), (MISSED, "No asistió"), (CANCELLED, "Cancelada")]
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="appointments")
     starts_at = models.DateTimeField("fecha y hora")
     booked_at = models.DateTimeField("fecha de reserva", default=timezone.now)
     status = models.CharField("estado", max_length=12, choices=STATUS_CHOICES, default=SCHEDULED)
     reason = models.CharField("motivo breve", max_length=160, blank=True)
+    booking_channel = models.CharField("canal de reserva", max_length=12, choices=CHANNEL_CHOICES, default=IN_PERSON)
     risk_probability = models.FloatField(null=True, blank=True)
+    risk_level = models.CharField("nivel de riesgo", max_length=6, blank=True)
     risk_source = models.CharField(max_length=20, blank=True)
     reminder_sent_at = models.DateTimeField(null=True, blank=True)
     reminder_message_id = models.CharField(max_length=150, blank=True)
@@ -79,6 +89,7 @@ class BookingConversation(models.Model):
     phone = models.CharField(max_length=16, unique=True, validators=[phone_validator])
     step = models.CharField(max_length=20, default="idle")
     full_name = models.CharField(max_length=160, blank=True)
+    appointment_reason = models.CharField(max_length=160, blank=True)
     requested_date = models.DateField(null=True, blank=True)
     starts_at = models.DateTimeField(null=True, blank=True)
     reminder_consent = models.BooleanField(null=True, blank=True)
@@ -168,6 +179,9 @@ class PrintJob(models.Model):
     PRINTED = "printed"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    IN_PERSON = "presencial"
+    WHATSAPP = "whatsapp"
+    CHANNEL_CHOICES = [(IN_PERSON, "Presencial"), (WHATSAPP, "WhatsApp")]
     STATUS_CHOICES = [
         (PENDING, "Pendiente"), (PRINTING, "En proceso"), (PRINTED, "Impreso"),
         (FAILED, "Con error"), (CANCELLED, "Cancelado"),
@@ -234,6 +248,15 @@ class ClinicalDocument(models.Model):
             latest = ClinicalDocument.objects.order_by("-pk").values_list("pk", flat=True).first() or 0
             self.document_number = f"DOC-{latest + 1:06d}"
         super().save(*args, **kwargs)
+
+    @property
+    def download_filename(self):
+        """Readable download name; storage itself remains private and random."""
+        name = normalize("NFKD", self.patient.full_name).encode("ascii", "ignore").decode()
+        name = "_".join("".join(char for char in word if char.isalnum()) for word in name.split()) or "Paciente"
+        labels = {self.EXAMS: "RecetaExamenes", self.MEDICATIONS: "RecetaMedica", self.OPTICAL: "RecetaOptica", self.CONSULTATION: "ConstanciaCita", self.MEDICAL_LEAVE: "DescansoMedico", self.OPTICAL_SALE: "OrdenOptica"}
+        generated_on = timezone.localtime(self.created_at).date() if self.created_at else timezone.localdate()
+        return f"{name}_{labels[self.document_type]}_{generated_on:%d%m%Y}.pdf"
 
 
 class RevenueEntry(models.Model):
