@@ -21,11 +21,7 @@
         <td><span class="pill {% if item.status == 'attended' %}success{% elif item.status == 'missed' %}danger{% elif item.status == 'cancelled' %}neutral{% else %}scheduled{% endif %}">{{ item.get_status_display }}</span></td>
         <td>{% if item.risk_percent != None and item.risk_source == 'modelo_inasistencia' %}<strong>{{ item.risk_percent }}%</strong> <span class="pill {% if item.risk_level == 'Alto' %}danger{% elif item.risk_level == 'Medio' %}warning{% else %}success{% endif %}">{{ item.risk_level }}</span>{% else %}<span title="Completa edad, distrito y sexo registrado del paciente">Pendiente</span>{% endif %}</td>
         <td>{% include 'clinic/_reminder_status.html' with appointment=item only %}</td>
-<<<<<<< HEAD
         <td><div class="queue-actions">{% if item.status == 'scheduled' and item.starts_at <= now and perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry and perms.clinic.add_clinicalentry %}<a class="button primary compact" href="{% url 'clinical_entry_new' item.patient_id %}?appointment={{ item.pk }}">Iniciar atención</a>{% endif %}{% if perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry %}<a class="button secondary compact" href="{% url 'patient_history' item.patient_id %}">Historia</a>{% endif %}{% if perms.clinic.generate_clinicaldocument %}<a class="button secondary compact" href="{% url 'clinical_documents' item.pk %}">Documentos</a>{% endif %}<a class="button secondary compact" href="{% url 'appointment_edit' item.pk %}">Editar</a></div></td>
-=======
-        <td><div class="queue-actions">{% if perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry %}<a class="button secondary compact" href="{% url 'patient_history' item.patient_id %}">Historia</a>{% endif %}{% if perms.clinic.generate_clinicaldocument %}<a class="button secondary compact" href="{% url 'clinical_documents' item.pk %}">Documentos</a>{% endif %}<a class="button secondary compact" href="{% url 'appointment_edit' item.pk %}">Editar</a></div></td>
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
       </tr>
     {% empty %}<tr><td colspan="7" class="table-empty">No se encontraron citas.</td></tr>{% endfor %}</tbody>
   </table></div>

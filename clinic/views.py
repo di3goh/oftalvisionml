@@ -251,11 +251,7 @@ def save_appointment(form, user):
     appointment.risk_probability = result["probability"] if result else None
     appointment.risk_level = result["level"] if result else ""
     appointment.risk_source = result["source"] if result else ""
-<<<<<<< HEAD
     appointment.save(update_fields=["risk_probability", "risk_level", "risk_source"])
-=======
-    appointment.save(update_fields=["risk_probability", "risk_source"])
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
     log_activity(user, "created" if is_new else "updated", appointment,
                  "Cita registrada." if is_new else "Cita actualizada.")
     return appointment
@@ -312,7 +308,6 @@ def clinical_documents(request, pk):
             return HttpResponseBadRequest()
         payload = {key: value.strip() for key, value in request.POST.items()
                    if key not in {"csrfmiddlewaretoken", "action", "document_type", "target_floor"}}
-<<<<<<< HEAD
         if document_type == ClinicalDocument.MEDICATIONS:
             fields = ("medication", "presentation", "dose", "frequency", "duration", "route")
             values = {field: request.POST.getlist(field) for field in fields}
@@ -322,8 +317,6 @@ def clinical_documents(request, pk):
                 for index in range(count)
                 if any(index < len(values[field]) and values[field][index].strip() for field in fields)
             ]
-=======
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
         document = ClinicalDocument.objects.create(
             appointment=appointment, patient=appointment.patient, document_type=document_type,
             payload=payload, created_by=request.user,
@@ -346,26 +339,16 @@ def clinical_documents(request, pk):
             job = PrintJob(
                 title=document.get_document_type_display(), patient=appointment.patient,
                 target_floor=floor, note=f"Documento {document.document_number}", created_by=request.user,
-<<<<<<< HEAD
                 original_filename=document.download_filename,
             )
             job.document.save(document.download_filename, ContentFile(document.pdf.read()), save=False)
-=======
-                original_filename=f"{document.document_number}.pdf",
-            )
-            job.document.save(f"{document.document_number}.pdf", ContentFile(document.pdf.read()), save=False)
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
             document.pdf.close()
             job.save()
             document.status = ClinicalDocument.SENT_TO_PRINT
             document.save(update_fields=["status", "updated_at"])
             log_activity(request.user, "sent_to_print", document, f"Documento clínico enviado al piso {floor}.")
             messages.success(request, "PDF generado y enviado a la cola de impresiones.")
-<<<<<<< HEAD
             return redirect(f"{reverse('clinical_documents', args=[appointment.pk])}?type={document_type}")
-=======
-            return redirect("print_queue")
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
         log_activity(request.user, "generated" if action == "generate" else "drafted", document,
                      "Documento clínico generado." if action == "generate" else "Borrador clínico guardado.")
         messages.success(request, "PDF generado." if action == "generate" else "Borrador guardado.")
@@ -388,11 +371,7 @@ def clinical_document_download(request, pk):
         return HttpResponseBadRequest("Este documento aún no tiene PDF.")
     log_activity(request.user, "downloaded", document, "PDF clínico abierto.")
     response = FileResponse(document.pdf.open("rb"), content_type="application/pdf", as_attachment=True,
-<<<<<<< HEAD
                             filename=document.download_filename)
-=======
-                            filename=f"{document.document_number}.pdf")
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
     response["Cache-Control"] = "no-store"
     return response
 
@@ -414,24 +393,15 @@ def clinical_document_send_to_print(request, pk):
     document.pdf.open("rb")
     job = PrintJob(title=document.get_document_type_display(), patient=document.patient, target_floor=floor,
                    note=f"Documento {document.document_number}", created_by=request.user,
-<<<<<<< HEAD
                    original_filename=document.download_filename)
     job.document.save(document.download_filename, ContentFile(document.pdf.read()), save=False)
-=======
-                   original_filename=f"{document.document_number}.pdf")
-    job.document.save(f"{document.document_number}.pdf", ContentFile(document.pdf.read()), save=False)
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
     document.pdf.close()
     job.save()
     document.status = ClinicalDocument.SENT_TO_PRINT
     document.save(update_fields=["status", "updated_at"])
     log_activity(request.user, "sent_to_print", document, f"Documento clínico enviado al piso {floor}.")
     messages.success(request, "Documento enviado a la cola de impresiones.")
-<<<<<<< HEAD
     return redirect(f"{reverse('clinical_documents', args=[document.appointment_id])}?type={document.document_type}")
-=======
-    return redirect("print_queue")
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
 
 
 @login_required
@@ -477,11 +447,7 @@ def print_job_download(request, pk):
     job = get_object_or_404(PrintJob, pk=pk)
     log_activity(request.user, "downloaded", job, "Documento de la cola abierto para impresión.")
     response = FileResponse(job.document.open("rb"), content_type="application/pdf",
-<<<<<<< HEAD
                             as_attachment=True, filename=job.original_filename or f"documento-{job.pk}.pdf")
-=======
-                            as_attachment=True, filename=f"documento-{job.pk}.pdf")
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
     response["Cache-Control"] = "no-store"
     return response
 

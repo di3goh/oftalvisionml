@@ -10,10 +10,7 @@
       {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
       {% if field.errors %}<div class="field-error">{{ field.errors|striptags }}</div>{% endif %}
     </div>{% endif %}{% endfor %}
-<<<<<<< HEAD
     {% if form.district %}<datalist id="lima-districts"><option value="Ancón"><option value="Ate"><option value="Barranco"><option value="Breña"><option value="Carabayllo"><option value="Chaclacayo"><option value="Chorrillos"><option value="Cieneguilla"><option value="Comas"><option value="El Agustino"><option value="Independencia"><option value="Jesús María"><option value="La Molina"><option value="La Victoria"><option value="Lima Cercado"><option value="Lince"><option value="Los Olivos"><option value="Lurigancho-Chosica"><option value="Magdalena del Mar"><option value="Miraflores"><option value="Pueblo Libre"><option value="Puente Piedra"><option value="Rímac"><option value="San Borja"><option value="San Isidro"><option value="San Juan de Lurigancho"><option value="San Juan de Miraflores"><option value="San Luis"><option value="San Martín de Porres"><option value="San Miguel"><option value="Santa Anita"><option value="Santiago de Surco"><option value="Surquillo"><option value="Villa El Salvador"><option value="Villa María del Triunfo"></datalist>{% endif %}
-=======
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
     <div class="form-actions"><a class="button secondary" href="{% url back_url %}">Cancelar</a><button type="submit" class="button primary">{{ submit_label }}</button></div>
   </form></section>
   <aside class="form-help"><span class="help-symbol">✳</span><h3>{% if form_intro %}Sobre este registro{% else %}Un dato útil{% endif %}</h3>

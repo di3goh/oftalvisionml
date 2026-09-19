@@ -200,17 +200,12 @@
   .billing-summary label { @apply mb-2 block text-[9px] text-[#ccc]; }
   .billing-summary input { color-scheme: dark; @apply border-[#555] bg-[#222] text-white; }
   .billing-summary .button { @apply border-[#555] bg-[#222] text-white hover:bg-[#333]; }
-<<<<<<< HEAD
   .consultation-head { @apply mb-3 flex flex-wrap items-center gap-3 border-[#d9ebe4] bg-[#f8fcfa] px-4 py-3.5; }
-=======
-  .consultation-head { @apply mb-2 flex flex-wrap items-center gap-3 px-4 py-3; }
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
   .consultation-head>div strong,.consultation-head>div small { @apply block; }
   .consultation-head>div strong { @apply text-[12px] font-bold; }
   .consultation-head>div small { @apply mt-0.5 text-[10px] text-muted; }
   .consultation-divider { @apply hidden h-9 border-l border-line lg:block; }
   .consultation-head .button { @apply ml-auto; }
-<<<<<<< HEAD
   .consultation-tabs { @apply mb-5 flex overflow-x-auto rounded-xl border border-[#e2ebe7] bg-white px-2 shadow-[0_1px_2px_rgba(18,52,43,.03)]; }
   .consultation-tabs a,.consultation-tabs span { @apply shrink-0 border-b-2 border-transparent px-5 py-3 text-[11px] font-medium text-[#536060]; }
   .consultation-tabs a.active { @apply border-teal font-bold text-teal; }
@@ -218,21 +213,11 @@
   .document-type-grid { @apply mb-5 grid grid-cols-3 gap-4; }
   .document-type-card { @apply flex min-h-24 items-center gap-3 rounded-2xl border border-[#e2e9e6] bg-white p-4 text-ink shadow-[0_1px_2px_rgba(18,52,43,.025)] transition hover:-translate-y-0.5 hover:border-[#9dcab8] hover:shadow-[0_8px_22px_rgba(18,52,43,.07)]; }
   .document-type-card.selected { @apply border-[#4a9c7f] bg-[#f1f9f5] ring-1 ring-[#4a9c7f]; }
-=======
-  .consultation-tabs { @apply mb-3 flex overflow-x-auto rounded-xl border border-[#ececec] bg-white px-2; }
-  .consultation-tabs a,.consultation-tabs span { @apply shrink-0 border-b-2 border-transparent px-5 py-3 text-[11px] font-medium text-[#536060]; }
-  .consultation-tabs a.active { @apply border-blue-500 font-bold text-blue-600; }
-  .document-page-title { @apply mb-3; }
-  .document-type-grid { @apply mb-3 grid grid-cols-3 gap-3; }
-  .document-type-card { @apply flex min-h-20 items-center gap-3 rounded-xl border border-[#e7e9eb] bg-white p-3 text-ink transition hover:border-blue-300; }
-  .document-type-card.selected { @apply border-blue-500 bg-blue-50 ring-1 ring-blue-500; }
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
   .document-type-card>span:nth-child(2) { @apply min-w-0 flex-1; }
   .document-type-card strong,.document-type-card small { @apply block; }
   .document-type-card strong { @apply text-[12px] font-bold; }
   .document-type-card small { @apply mt-1 text-[10px] text-muted; }
   .document-type-symbol { @apply grid h-9 w-9 place-items-center rounded-xl bg-[#f3f5f6] text-[18px] font-bold text-black; }
-<<<<<<< HEAD
   .document-type-card.selected .document-type-symbol { @apply bg-[#dcefe6] text-teal; }
   .document-type-card i { @apply h-4 w-4 rounded-full border border-[#aab1b5]; }
   .document-type-card.selected i { @apply border-[5px] border-teal; }
@@ -241,13 +226,6 @@
   .document-form-heading { @apply mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4; }
   .document-form-heading>div p { @apply text-[11px] text-muted; }
   .document-form-heading>label { @apply mb-0 min-w-52; }
-=======
-  .document-type-card.selected .document-type-symbol { @apply bg-blue-100 text-blue-600; }
-  .document-type-card i { @apply h-4 w-4 rounded-full border border-[#aab1b5]; }
-  .document-type-card.selected i { @apply border-[5px] border-blue-500; }
-  .document-workspace { @apply grid items-start gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(310px,.75fr)]; }
-  .document-form-panel { @apply p-4; }
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
   .document-form-panel h2,.document-preview h2 { @apply mb-3; }
   .document-form-panel label { @apply mb-3 block text-[11px] font-bold; }
   .document-form-panel label input,.document-form-panel label select,.document-form-panel label textarea { @apply mt-1 w-full font-normal; }
@@ -258,7 +236,6 @@
   .optical-grid h3 { @apply mb-2 text-[12px]; }
   .document-list-head { @apply mt-2 flex items-center justify-between border-t border-line pt-3 text-[11px]; }
   .document-added-row { @apply mt-2 grid grid-cols-[1fr_1.5fr_auto] gap-2 rounded-lg bg-[#fafafa] px-3 py-2 text-[10px]; }
-<<<<<<< HEAD
   .field-hint { @apply mt-1.5 block text-[9px] font-normal text-muted; }
   .document-actions { @apply mt-6 flex flex-wrap items-end gap-3 border-t border-line bg-[#fbfdfc] pt-5; }
   .document-action-buttons { @apply flex flex-wrap justify-end gap-2; }
@@ -267,12 +244,6 @@
   .print-floor { @apply mr-auto mb-0 !text-[9px] text-muted; }
   .print-floor select { @apply mt-1 min-w-36; }
   .document-preview { @apply border-[#dfeae5] bg-[#f9fcfa] p-5; }
-=======
-  .document-actions { @apply mt-4 flex flex-wrap items-end justify-end gap-2 border-t border-line pt-4; }
-  .print-floor { @apply mr-auto mb-0 !text-[9px] text-muted; }
-  .print-floor select { @apply mt-1 min-w-36; }
-  .document-preview { @apply p-4; }
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
   .pdf-preview { @apply min-h-[410px] rounded-md border border-[#d9dde0] bg-white p-5 shadow-sm; }
   .pdf-preview img { @apply h-10 w-auto max-w-[155px] object-contain object-left; }
   .pdf-preview hr { @apply my-3 border-[#222]; }
@@ -281,13 +252,8 @@
   .pdf-preview-table { @apply mt-4 grid grid-cols-2 bg-[#f0f2f3] px-3 py-2 text-[9px] font-bold; }
   .pdf-preview-table span { @apply text-right; }
   .pdf-signature { @apply mt-36 border-t border-[#555] pt-2 text-right text-[9px] font-bold; }
-<<<<<<< HEAD
   .document-preview-note { @apply mt-3 rounded-lg border border-[#d5e9df] bg-[#eef8f3] px-3 py-2 text-[10px] text-[#356b58]; }
   .recent-documents { @apply mt-5 overflow-hidden; }
-=======
-  .document-preview-note { @apply mt-3 rounded-lg bg-blue-50 px-3 py-2 text-[10px] text-[#487193]; }
-  .recent-documents { @apply mt-3 overflow-hidden; }
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
   input:not([type=checkbox]):not([type=file]),select,textarea { @apply rounded-lg border border-[#dfe5e5] bg-white px-3 py-2.5 text-[12px] text-ink outline-none focus:border-[#77b5a0] focus:ring-2 focus:ring-[#cce9df]; }
   .global-search input:not([type=checkbox]):not([type=file]) { @apply min-w-0 flex-1 border-0 bg-transparent p-0 text-[11px] shadow-none outline-none ring-0 focus:border-0 focus:ring-0; }
   .table-scroll { @apply overflow-auto; }

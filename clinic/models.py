@@ -5,10 +5,7 @@ from django.core.validators import RegexValidator
 from django.db import models
 from django.utils import timezone
 from uuid import uuid4
-<<<<<<< HEAD
 from unicodedata import normalize
-=======
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
 
 phone_validator = RegexValidator(r"^\+[1-9]\d{7,14}$", "Use formato internacional, por ejemplo +51987654321.")
 
@@ -20,10 +17,7 @@ class Patient(models.Model):
     dni = models.CharField("DNI", max_length=8, blank=True)
     age = models.PositiveSmallIntegerField("edad", null=True, blank=True)
     district = models.CharField("distrito", max_length=100, blank=True)
-<<<<<<< HEAD
     registered_sex = models.CharField("sexo registrado", max_length=10, choices=SEX_CHOICES, blank=True)
-=======
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
     phone = models.CharField("WhatsApp", max_length=16, blank=True, validators=[phone_validator])
     whatsapp_opt_in = models.BooleanField("aceptó recordatorios por WhatsApp", default=False)
     notes = models.TextField("notas administrativas", blank=True)
@@ -185,12 +179,9 @@ class PrintJob(models.Model):
     PRINTED = "printed"
     FAILED = "failed"
     CANCELLED = "cancelled"
-<<<<<<< HEAD
     IN_PERSON = "presencial"
     WHATSAPP = "whatsapp"
     CHANNEL_CHOICES = [(IN_PERSON, "Presencial"), (WHATSAPP, "WhatsApp")]
-=======
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
     STATUS_CHOICES = [
         (PENDING, "Pendiente"), (PRINTING, "En proceso"), (PRINTED, "Impreso"),
         (FAILED, "Con error"), (CANCELLED, "Cancelado"),
@@ -258,7 +249,6 @@ class ClinicalDocument(models.Model):
             self.document_number = f"DOC-{latest + 1:06d}"
         super().save(*args, **kwargs)
 
-<<<<<<< HEAD
     @property
     def download_filename(self):
         """Readable download name; storage itself remains private and random."""
@@ -268,8 +258,6 @@ class ClinicalDocument(models.Model):
         generated_on = timezone.localtime(self.created_at).date() if self.created_at else timezone.localdate()
         return f"{name}_{labels[self.document_type]}_{generated_on:%d%m%Y}.pdf"
 
-=======
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
 
 class RevenueEntry(models.Model):
     CASH = "cash"

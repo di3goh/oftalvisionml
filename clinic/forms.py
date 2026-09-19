@@ -11,19 +11,11 @@ class PatientForm(forms.ModelForm):
 
     class Meta:
         model = Patient
-<<<<<<< HEAD
         fields = ["full_name", "dni", "age", "district", "registered_sex", "phone", "whatsapp_opt_in", "notes"]
         widgets = {
             "dni": forms.TextInput(attrs={"inputmode": "numeric", "maxlength": "8", "placeholder": "8 dígitos"}),
             "age": forms.NumberInput(attrs={"min": "0", "max": "120", "placeholder": "Ej. 42"}),
             "district": forms.TextInput(attrs={"placeholder": "Selecciona o escribe tu distrito", "list": "lima-districts", "autocomplete": "address-level2"}),
-=======
-        fields = ["full_name", "dni", "age", "district", "phone", "whatsapp_opt_in", "notes"]
-        widgets = {
-            "dni": forms.TextInput(attrs={"inputmode": "numeric", "maxlength": "8", "placeholder": "8 dígitos"}),
-            "age": forms.NumberInput(attrs={"min": "0", "max": "120", "placeholder": "Ej. 42"}),
-            "district": forms.TextInput(attrs={"placeholder": "Opcional"}),
->>>>>>> e8f8bc2d15b15f5e21843110150bc930a80f9cd7
             "phone": forms.TextInput(attrs={"inputmode": "tel", "placeholder": "984 838 322"}),
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
