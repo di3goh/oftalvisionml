@@ -1,0 +1,17 @@
+<section class="clinical-section" id="diagnostico">
+  <div class="section-heading"><span>03</span><div><h2>Diagnóstico</h2><p>Busca en el catálogo y marca una o varias tarjetas. El tratamiento se registra por separado.</p></div></div>
+  <div class="diagnosis-picker" data-diagnosis-picker>
+    <div class="clinical-fields">
+      <div class="field"><label for="diagnosis-search">Buscar en el catálogo CIE-10</label><input id="diagnosis-search" type="search" placeholder="Código o nombre, por ejemplo H52.1 o miopía" data-diagnosis-search aria-controls="id_diagnoses" autocomplete="off"><small>Búsqueda entre opciones predeterminadas del catálogo local.</small></div>
+      <div class="field"><label for="diagnosis-category">Categoría</label><select id="diagnosis-category" data-diagnosis-category><option value="">Todas las categorías</option>{% for value,label in diagnosis_categories %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="diagnosis-selection" data-diagnosis-selection hidden><h3>Diagnósticos seleccionados</h3><p class="field-hint" data-selection-empty>Ninguno seleccionado. Marca las tarjetas que correspondan.</p><div class="diagnosis-cards" data-diagnosis-chosen></div></div>
+    <div class="selection-heading"><p class="field-hint" data-diagnosis-status role="status">Opciones del catálogo local</p><button class="button secondary compact" type="button" data-diagnosis-reset hidden>Limpiar búsqueda</button></div>
+    <div class="diagnosis-cards">{{ form.diagnoses }}</div>
+    <p class="empty-state" data-diagnosis-empty hidden>Sin coincidencias. Prueba otro código o nombre, cambia la categoría o registra un diagnóstico fuera del catálogo.</p>
+    {% if form.diagnoses.errors %}<div class="field-error" role="alert">{{ form.diagnoses.errors|striptags }}</div>{% endif %}
+  </div>
+  <details class="clinical-details" {% if form.diagnosis_code.errors or form.diagnosis_name.errors %}open{% endif %}><summary>Buscar otro código o registrar un diagnóstico fuera del catálogo</summary><div class="p-4"><p class="field-hint">El catálogo local es parcial. Puedes elegir una sugerencia o escribir un código nuevo y su descripción. La descripción de un diagnóstico nuevo es texto libre; la categoría tiene opciones predeterminadas.</p><div class="clinical-fields">{% include 'clinic/_field.html' with field=form.diagnosis_code only %}{% include 'clinic/_field.html' with field=form.diagnosis_name only %}{% include 'clinic/_field.html' with field=form.diagnosis_category only %}</div></div></details>
+  <datalist id="diagnosis-code-options">{% for diagnosis in form.diagnoses.field.queryset %}<option value="{{ diagnosis.code }}">{{ diagnosis.name }}</option>{% endfor %}</datalist>
+  {% include 'clinic/_field.html' with field=form.assessment only %}
+</section>

@@ -306,21 +306,50 @@ class WhatsAppBookingBotTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(BookingConversation.objects.get().phone, self.phone)
         self.assertEqual(InboundWhatsAppMessage.objects.count(), 1)
-        self.mock_send.assert_called_once()
+        self.assertEqual(self.mock_send.call_args.args[0], "198827407581197@lid")
 
-    def test_lid_contact_without_alternative_jid_is_ignored(self):
+    def test_lid_contact_does_not_use_connected_sender_as_patient(self):
         from .models import BookingConversation, InboundWhatsAppMessage
         response, _ = self.webhook("cita", **{
             "data.key.remoteJid": "198827407581197@lid",
             "sender": self.phone[1:] + "@s.whatsapp.net",
         })
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(BookingConversation.objects.count(), 0)
-        self.assertEqual(InboundWhatsAppMessage.objects.count(), 0)
+        conversation = BookingConversation.objects.get()
+        self.assertIsNone(conversation.phone)
+        self.assertEqual(conversation.step, "phone")
+        self.assertEqual(conversation.remote_jid, "198827407581197@lid")
+        self.assertEqual(InboundWhatsAppMessage.objects.count(), 1)
+        self.assertEqual(self.mock_send.call_args.args[0], "198827407581197@lid")
+
+    def test_lid_contact_can_supply_phone_without_changing_reply_chat(self):
+        from .models import BookingConversation, InboundWhatsAppMessage
+        response, _ = self.webhook("cita", **{
+            "data.key.remoteJid": "198827407581197@lid",
+            "sender": "usuario_publico@lid",
+        })
+        self.assertEqual(response.status_code, 200)
+        response, _ = self.webhook(self.phone, **{
+            "data.key.remoteJid": "198827407581197@lid",
+            "sender": "otro_valor@lid",
+        })
+        self.assertEqual(response.status_code, 200)
+        conversation = BookingConversation.objects.get()
+        self.assertEqual(conversation.phone, self.phone)
+        self.assertEqual(conversation.step, "name")
+        self.assertEqual(InboundWhatsAppMessage.objects.count(), 2)
+        self.assertEqual([call.args[0] for call in self.mock_send.call_args_list],
+                         ["198827407581197@lid", "198827407581197@lid"])
+
+    def test_large_media_metadata_is_classified_after_parsing(self):
+        response, _ = self.webhook("ignored", **{
+            "data.message": {"stickerMessage": {"url": "x" * 20000}},
+        })
+        self.assertEqual(response.status_code, 200)
         self.mock_send.assert_not_called()
         event = WhatsAppEventLog.objects.get()
-        self.assertEqual(event.code, WhatsAppEventLog.CONTACT_UNRESOLVED)
-        self.assertEqual(event.contact_hint, "")
+        self.assertEqual(event.code, WhatsAppEventLog.UNSUPPORTED_CONTENT)
+        self.assertIn("sticker", event.summary)
 
     def test_ephemeral_text_is_unwrapped_and_answered(self):
         response, _ = self.webhook("cita", **{
@@ -623,10 +652,11 @@ class AdministrationModulesTests(TestCase):
             "route": ["Oftalmica", "Oftalmica"], "instructions": "Conservar refrigerado.",
             "warnings": "No compartir el frasco.", "action": "generate",
         })
-        self.assertRedirects(response, reverse("clinical_documents", args=[appointment.pk]))
+        self.assertRedirects(response, reverse("clinical_documents", args=[appointment.pk]) + "?type=medications")
         document = ClinicalDocument.objects.get(appointment=appointment)
         self.assertEqual([item["medication"] for item in document.payload["medications"]], ["Gota A", "Gota B"])
-        self.assertTrue(document.pdf.read().startswith(b"%PDF-"))
+        with document.pdf.open("rb") as pdf:
+            self.assertTrue(pdf.read().startswith(b"%PDF-"))
 
     def test_clinical_document_can_be_generated_and_sent_to_print_queue(self):
         self.client.force_login(self.admin)
@@ -649,10 +679,12 @@ class AdministrationModulesTests(TestCase):
         )
         document = ClinicalDocument.objects.get(appointment=appointment)
         self.assertEqual(document.status, ClinicalDocument.SENT_TO_PRINT)
-        self.assertTrue(document.pdf.read().startswith(b"%PDF-"))
+        with document.pdf.open("rb") as pdf:
+            self.assertTrue(pdf.read().startswith(b"%PDF-"))
         job = PrintJob.objects.get()
         self.assertEqual(job.target_floor, 3)
-        self.assertTrue(job.document.read().startswith(b"%PDF-"))
+        with job.document.open("rb") as pdf:
+            self.assertTrue(pdf.read().startswith(b"%PDF-"))
 
     def test_medical_leave_allows_a_past_start_date(self):
         self.client.force_login(self.admin)
@@ -668,7 +700,7 @@ class AdministrationModulesTests(TestCase):
             "instructions": "Reposo",
             "action": "generate",
         })
-        self.assertRedirects(response, reverse("clinical_documents", args=[appointment.pk]))
+        self.assertRedirects(response, reverse("clinical_documents", args=[appointment.pk]) + "?type=medical_leave")
         document = ClinicalDocument.objects.get(appointment=appointment)
         self.assertEqual(document.payload["leave_start"], past_start.isoformat())
 

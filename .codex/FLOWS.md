@@ -1,14 +1,30 @@
 # Flujos y reglas de negocio
 
+## Orientación en pantalla (16 de octubre de 2026)
+
+Al reservar se busca el paciente por nombre o DNI y se selecciona su ficha; escribir otra búsqueda invalida la selección anterior. Los minutos exactos se conservan. El filtro mensual de ingresos permite elegir año y mes mediante un diálogo y se aplica con el botón del formulario.
+
+Seleccionar diagnósticos no asigna medicamentos. El profesional registra el tratamiento por separado; solo el tratamiento guardado se reutiliza al preparar su receta. El catálogo CIE-10 es parcial: se puede buscar una opción o ingresar un código y descripción juntos. Los códigos manuales se normalizan a mayúsculas. Para un código existente, una descripción incompatible se rechaza y su categoría se toma del catálogo, conservando las instantáneas anteriores.
+
+Los formularios muestran requisitos explícitos y condiciones sin cambiar reglas de negocio. Un paciente necesita nacimiento o edad conocida; los medicamentos se identifican mediante nombre, marca o composición. Al fallar el guardado, el resumen permite ir a cada campo; los archivos deben seleccionarse de nuevo. Los formularios administrativos advierten al salir después de una modificación. Los directorios muestran DNI para distinguir pacientes y permiten limpiar búsquedas. En documentos se explica cuándo guardar borrador, generar PDF y enviar a la cola; enviar a impresiones no confirma impresión física.
+
+## Ajustes de agenda (8 de octubre de 2026)
+
+Nueva cita conserva `?day=AAAA-MM-DD` (años 2000–2100) y `?patient=ID` cuando son válidos. No propone una hora sin elección del usuario. Un filtro de día concreto prevalece sobre el periodo, manteniendo paciente y estado. Los formularios impiden registrar asistencia o inasistencia de una cita futura; permiten cancelar citas futuras y registrar resultados históricos.
+
+El guardado de citas, riesgo y auditoría es transaccional. Si otro usuario ocupa la misma hora después de validar el formulario, la restricción de PostgreSQL se convierte en un error junto a la fecha; se conserva el formulario y no se crea una segunda cita. Otras infracciones de integridad no se silencian. Reprogramar sigue reiniciando el seguimiento del recordatorio; editar solo el motivo lo conserva.
+
+Recorrido del doctor y pruebas manuales: [UX_REVIEW.md](UX_REVIEW.md).
+
 ## Acceso y navegación
 
-El usuario inicia sesión en `/ingresar/`; las vistas del panel requieren autenticación. Tras entrar ve un resumen con métricas, agenda semanal, alertas y pacientes recientes. La navegación primaria es Resumen → Citas → Pacientes; las herramientas son Predicciones y WhatsApp. La cabecera ofrece búsqueda que lleva al listado de citas. Los formularios usan mensajes claros de éxito/error y regresan al listado tras guardar.
+El usuario inicia sesión en `/ingresar/`; las vistas del panel requieren autenticación. Tras entrar ve un resumen con métricas, agenda semanal, alertas y pacientes recientes. La navegación primaria es Resumen → Citas → Pacientes; las herramientas son Predicciones y WhatsApp. La búsqueda de la cabecera lleva al directorio de historias clínicas para usuarios con permisos clínicos, y a Pacientes para los demás; admite nombre, DNI o teléfono. Los formularios usan mensajes claros de éxito/error y regresan al listado tras guardar.
 
 ## Pacientes y citas
 
 ## Documentos clínicos
 
-En `/citas/<id>/documentos-clinicos/`, el profesional crea una receta de exámenes, medicamentos u óptica. Guardar borrador conserva los datos; generar crea un PDF privado asociado a la cita; enviar genera el PDF si hace falta y lo copia a la cola del piso elegido. El personal del piso toma y confirma manualmente la impresión.
+Desde una atención se abren `/atenciones/<id>/documentos/` e `/atenciones/<id>/imagenes/`, incluso sin cita. La receta toma diagnóstico y tratamiento de la atención y conserva su fecha; el navegador no puede sustituir ese tratamiento. Se permite tratamiento general sin medicamentos. Guardar borrador permite retomar el mismo documento; generar fija un PDF privado; enviar lo copia a la cola del piso. Los documentos antiguos de una cita siguen accesibles. El personal del piso confirma manualmente la impresión.
 
 1. Crear un paciente con nombre; para recordatorios, guardar teléfono con prefijo internacional (`+...`) y marcar consentimiento explícito.
 2. Crear una cita asociada. La fecha/hora se valida y el formulario impide dos citas `scheduled` en la misma hora.
@@ -16,13 +32,13 @@ En `/citas/<id>/documentos-clinicos/`, el profesional crea una receta de exámen
 4. Tras la atención, marcar `attended`, `missed` o `cancelled`. Solo asistencia e inasistencia conocidas sirven como etiquetas para entrenar.
 5. Cambiar fecha o paciente de una cita reinicia el seguimiento del recordatorio; cambiar otros datos no lo hace.
 
-El listado de citas y la búsqueda de la cabecera permiten buscar por nombre o teléfono del paciente y filtrar por estado. El listado de pacientes permite buscar por nombre o teléfono. En ambos, cada palabra escrita debe aparecer en el nombre o teléfono de la misma persona, aunque las palabras no estén juntas ni en el mismo orden; la búsqueda ignora mayúsculas. Las vistas limitan los listados iniciales a 100 registros; no lo describas como paginación. El calendario del resumen permite navegar por semanas manteniendo el día seleccionado.
+El listado de citas permite buscar por nombre, DNI o teléfono y filtrar por estado, día y periodo (próximos siete días o mes actual). El listado de pacientes permite buscar por nombre, DNI o teléfono. En citas, cada palabra debe aparecer en el nombre, DNI o teléfono de la misma persona; en pacientes e historias clínicas también se consulta el DNI, aunque las palabras no estén juntas ni en el mismo orden; la búsqueda ignora mayúsculas. Las vistas limitan los listados iniciales a 100 registros; no lo describas como paginación. El calendario del resumen permite navegar por semanas manteniendo el día seleccionado.
 
 ## Historia clínica por paciente
 
-El menú incluye un directorio de Historias clínicas, protegido por permisos, que permite buscar pacientes registrados por nombre o teléfono antes de abrir su ficha.
+El menú incluye un directorio de Historias clínicas, protegido por permisos, que permite buscar pacientes registrados por nombre, DNI o teléfono antes de abrir su ficha.
 
-Desde Pacientes o Citas, el personal con permisos clínicos abre la historia de una persona. La pantalla reúne antecedentes, atenciones documentadas y todas sus citas, incluso cuando todavía no tienen nota clínica. Los antecedentes se completan o actualizan en un formulario separado de los datos de contacto. Cada atención se registra como una entrada nueva con fecha, profesional y una sola nota Markdown para motivo, hallazgos, impresión e indicaciones; puede vincularse a una cita anterior de ese mismo paciente o quedar como consulta histórica sin cita en el sistema. El editor ofrece botones de formato y una vista previa. Fecha, profesional, tipo de entrada y cita están en un panel desplegable. Una aclaración es otra entrada fechada; las anteriores siguen visibles. Las entradas previas con campos separados conservan esos datos y se muestran como texto normal.
+Desde Pacientes o Citas, el personal con permisos clínicos abre la historia de una persona. La pantalla reúne antecedentes, atenciones documentadas y todas sus citas, incluso cuando todavía no tienen nota clínica. Los antecedentes se completan o actualizan en un formulario separado de los datos de contacto. Cada atención es una entrada nueva con fecha, profesional y secciones para motivo, tiempo de enfermedad, síntomas, observaciones, evaluación oftalmológica, diagnósticos CIE-10 y tratamiento. Puede vincularse a una cita anterior del mismo paciente o quedar sin cita. Antes del registro se muestra la última consulta registrada con observaciones, diagnósticos y tratamiento. El motivo mantiene formato Markdown y vista previa; fecha y profesional permanecen visibles. Una aclaración es otra entrada fechada; las anteriores siguen visibles. Las entradas previas con campos separados conservan esos datos y se muestran como texto normal.
 
 Una entrada no puede vincularse a una cita futura, cancelada, no asistida o de otro paciente. Una cita ya vinculada a un registro clínico no puede cambiar de paciente, moverse al futuro ni pasar a cancelada/no asistida. La historia clínica no se envía por WhatsApp y no se usa como variable de predicción. Las notas administrativas de `Patient` siguen separadas.
 
@@ -69,3 +85,35 @@ Se consulta la base de datos antes de ofrecer horarios y otra vez al confirmar. 
 Una cuenta autorizada abre **Diagnóstico técnico** e ingresa la contraseña técnica adicional. El acceso dura 30 minutos y cinco errores bloquean ese navegador durante cinco minutos. Un superusuario crea o rota la contraseña; la base guarda solo su hash y la rotación invalida accesos anteriores. Además de conocer la contraseña, la cuenta necesita el permiso `clinic.access_technical_dashboard`.
 
 El tablero muestra conexión del teléfono, configuración del webhook y eventos de las últimas 24 horas. Cada fila explica si Evolution aceptó la respuesta, repitió un evento, entregó un formato no compatible, no resolvió un LID, dirigió el evento a otra instancia o produjo un fallo interno/de red. El técnico puede marcar advertencias y errores como revisados con una nota breve. No se muestran mensajes, respuestas ni teléfonos completos, y los eventos vencen a los 30 días.
+
+
+## Registro oftalmológico y continuidad de atención
+
+- Buscar por nombre, DNI o teléfono antes de crear otra ficha. **Guardar y programar cita** abre la agenda con el paciente seleccionado.
+- La edad se calcula desde nacimiento. Si solo se conoce edad, se conserva ese dato sin inventar una fecha. El PDF calcula edad a la fecha de atención.
+- Antecedentes: hipertensión, diabetes, glaucoma, alergias, alergias medicamentosas y otros. Alergias y otros requieren detalle al seleccionarse.
+- Diagnóstico: búsqueda por nombre/código, filtro por categoría y selección de varios CIE-10. Un código manual solo tiene validación de formato; el profesional debe verificar su nomenclatura.
+- Medicamentos: genérico, marca, presentación/descripción, dosis, frecuencia, duración, vía e indicaciones. Las sugerencias no son una recomendación clínica.
+- Constancia completa: identificación, motivo y sugerencias. Resumida: identificación y diagnóstico. Se reutiliza la misma atención.
+- Óptica: medidas OD/OI independientes, centésimas con signo, ejes de 0 a 180 grados y DP en cm por ojo. Tipo de lente tiene opciones; tratamientos admiten selección múltiple. Material es texto hasta definir el catálogo del consultorio.
+- Los borradores ópticos antiguos conservan sus especificaciones; no se asigna una unidad a su DP si no estaba registrada.
+- Imágenes: subir JPEG/PNG y elegir ojo; dibujar, marcar rectángulos, seleccionar elipses y colocar texto. Cada guardado crea versión. Un conflicto con otra persona bloquea el guardado y pide recargar.
+
+## Antecedentes y órdenes de estudios
+
+La historia clínica permite registrar diabetes tipo 1, tipo 2 o gestacional, hipertensión arterial, tuberculosis, artritis reumatoide y trastornos de coagulación. Otros antecedentes y RAMs se describen en sus campos de texto; los valores históricos se conservan. En la receta de estudios se pueden seleccionar varios ítems, separados en disponibles en la clínica y solicitar/derivar. Las órdenes y PDFs rotulan el segundo grupo como disponibilidad no confirmada. “Otros” admite texto libre. Los nombres del catálogo derivan de la lista compartida por la clínica; MINIMUC queda escrito tal como fue recibido.
+
+El catálogo de medicamentos contempla nombre, marca, composición, cantidad, presentación y vía de administración, además de dosis, frecuencia, duración e indicaciones de cada receta. La tabla fuente de medicamentos debe recibirse antes de cargar nombres y marcas institucionales.
+
+
+## Medicamentos y continuidad (3 de octubre de 2026)
+Se incorporan 30 filas del Word MEDICAMENTOS OFTALVISTA mediante import_clinic_medications. La primera columna se conserva como categoría; genéricos y otros campos ausentes quedan vacíos. Se conserva la escritura original sin inferir datos. La prescripción acepta genérico, marca o composición como identificación y requiere dosis, frecuencia y duración. El buscador permite elegir una presentación y evita mezclar datos diferentes en una tarjeta ya completada.
+La historia ofrece Preparar receta médica; la receta ofrece Completar o corregir tratamiento. Esto abre una aclaración con datos de la atención del mismo paciente, fecha original y tipo aclaración bloqueado. El médico revisa el tratamiento completo antes de guardar una nueva entrada. Guardar documentos mantiene el tipo elegido. Pacientes permite programar cita con la persona seleccionada.
+
+## Facilidad de uso para el médico (8 de octubre de 2026)
+
+Desde Resumen, el paciente abre su historia cuando el usuario tiene permisos clínicos; para recepción abre la gestión de la cita. Una cita programada cuya hora ya llegó ofrece Iniciar atención. Los indicadores Citas para hoy, Próximos 7 días e Inasistencias del mes abren sus filtros correspondientes. La agenda muestra hasta diez citas, informa el total real del día y ofrece un enlace al listado completo; el listado muestra hasta cien e informa cuando se supera ese límite.
+
+Guardar una atención de tipo visita vinculada a una cita programada cambia esa cita a Atendida en la misma transacción y registra el cambio en la auditoría. Una aclaración no cambia el estado de la cita. Un formulario inválido no registra atención ni cambia el estado. Se mantienen las restricciones de paciente, fecha y estado de la cita y los permisos clínicos existentes. No se modifican registros anteriores en bloque.
+
+El profesional tratante se selecciona desde el catálogo vigente: **Dr. Anibal Olivera** o **Dra. Rayzza Yesenia Oliveros Chavez**. La atención y todos los tipos de documento clínico muestran el mismo selector. Los nombres históricos fuera del catálogo se aceptan para conservar documentos antiguos, pero no se agregan como opciones nuevas.

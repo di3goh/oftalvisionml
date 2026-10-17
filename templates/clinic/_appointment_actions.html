@@ -1,0 +1,6 @@
+<div class="queue-actions">
+  {% if item.status == 'scheduled' and item.starts_at <= now and perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry and perms.clinic.add_clinicalentry %}<a class="button primary compact" href="{% url 'clinical_entry_new' item.patient_id %}?appointment={{ item.pk }}">Iniciar atención</a>{% endif %}
+  {% if perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry %}<a class="button secondary compact" href="{% url 'patient_history' item.patient_id %}">Historia clínica</a>{% endif %}
+  {% if perms.clinic.generate_clinicaldocument and perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry %}<a class="button secondary compact" href="{% url 'clinical_documents' item.pk %}">Documentos</a>{% endif %}
+  <a class="text-link" href="{% url 'appointment_edit' item.pk %}">Gestionar cita →</a>
+</div>

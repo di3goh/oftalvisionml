@@ -1,0 +1,272 @@
+[
+    {
+        "generic_name":  "",
+        "category":  "LUBRICANTE OCULAR L.P.",
+        "brand":  "EYEGEL",
+        "composition":  "DEXPANTHENOL 5 %",
+        "quantity":  "10 GR",
+        "presentation":  "GEL",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "VITAMINAS",
+        "brand":  "MACUVIT G",
+        "composition":  "",
+        "quantity":  "",
+        "presentation":  "CAPSULA",
+        "route":  "ORAL"
+    },
+    {
+        "generic_name":  "",
+        "category":  "VITAMINAS",
+        "brand":  "MACUVIT",
+        "composition":  "",
+        "quantity":  "",
+        "presentation":  "CAPSULA",
+        "route":  "ORAL"
+    },
+    {
+        "generic_name":  "",
+        "category":  "VITAMINAS",
+        "brand":  "MACULIFE",
+        "composition":  "",
+        "quantity":  "",
+        "presentation":  "CAPSULA",
+        "route":  "ORAL"
+    },
+    {
+        "generic_name":  "",
+        "category":  "LUBRICANTE OCULAR L.P.",
+        "brand":  "LAGRISEL",
+        "composition":  "HIALURONATO DE SODIO 0.4 %",
+        "quantity":  "10 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "ANTIBIOTICO",
+        "brand":  "TRAZIDEX GOT",
+        "composition":  "TOBRAMICINA 0.3% + DEXAMETASONA 0.1%",
+        "quantity":  "5 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "ANTIBIOTICO",
+        "brand":  "TRAXIDEX UNGUENTO",
+        "composition":  "TOBRAMICINA 0.3% + DEXAMETASONA 0.1%",
+        "quantity":  "3.5 GR",
+        "presentation":  "UNGUENTO",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "ANTIINFLAMATORIO",
+        "brand":  "FLUMETOL",
+        "composition":  "ACETATO DE FLUOROMETOLONA 0.1 %",
+        "quantity":  "5 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "GLAMAX",
+        "composition":  "DORZOLAMIDA 2% TIMOLOL 0.5%",
+        "quantity":  "0.3 ML",
+        "presentation":  "OCUVIAL",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "NAMAX",
+        "composition":  "BRIMONIDINA TARTRATO 0.2%",
+        "quantity":  "0.3ML",
+        "presentation":  "OCUVIAL",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "ANTIINFLAMATORIO",
+        "brand":  "SOPHIPREN",
+        "composition":  "ACETATO DE PREDNISOLONA 1%",
+        "quantity":  "5 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "LUBRICANTE OCULAR L.P.",
+        "brand":  "THEALOZ GEL",
+        "composition":  "TREALOSA 3 % + HIALURONATO DE SODIO 0.15% + CARBÓMERO 0.25%",
+        "quantity":  "30 X 0.4 GR",
+        "presentation":  "GEL",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "LUBRICANTE OCULAR L.P.",
+        "brand":  "THEALOZ GOTAS",
+        "composition":  "TEEALOSA 3 % + HIALURONATO DE SODIO 0.15 %",
+        "quantity":  "10 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "LUBRICANTE OCULAR",
+        "brand":  "HIALFREE",
+        "composition":  "HIALURONATO SÓDICO 0.4 %",
+        "quantity":  "10 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "LUBRICANTE OCULAR L.P.",
+        "brand":  "XILOIAL ZERO",
+        "composition":  "HIALURONATO DE SODIO 0.2% + TS.POLISACÁRIDO 0.2 %",
+        "quantity":  "10 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "ANTIBIOTICO",
+        "brand":  "AKAMOXX",
+        "composition":  "MOXIFLOXACINO 0.5 %",
+        "quantity":  "5 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "ANTIBIOTICO",
+        "brand":  "TERRAMISOL A",
+        "composition":  "OXITETRACICLINA 0.5G + POLIMIXINA B 1 000 000 UI",
+        "quantity":  "6 GR",
+        "presentation":  "UNGUENTO",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "",
+        "composition":  "MITOMICINA 2 MG",
+        "quantity":  "2 MG",
+        "presentation":  "POLVO PARA SOLUCION INYECTABLE",
+        "route":  ""
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "ALLEANCE",
+        "composition":  "SULFATO DE ATROPINA 0.01%",
+        "quantity":  "0.01% (0.100 MG)/ 5ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "LUBRICANTE OCULAR",
+        "brand":  "MIRA UV",
+        "composition":  "",
+        "quantity":  "10 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "CLACIER",
+        "composition":  "CICLOSPORINA 0.05 %",
+        "quantity":  "30 X 0.4 ML",
+        "presentation":  "OCUVIAL",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "SUERO AUTOLOGO",
+        "composition":  "",
+        "quantity":  "",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "LOSARTAN",
+        "composition":  "",
+        "quantity":  "",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "",
+        "composition":  "FENILEFRINA CLORHIDRATO 10 %",
+        "quantity":  "5 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "",
+        "composition":  "TROPICAMIDA 1 %",
+        "quantity":  "15 ML",
+        "presentation":  "GOTA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "SPRAINER",
+        "composition":  "",
+        "quantity":  "80 ML",
+        "presentation":  "SOLUCION ESPUMOSA",
+        "route":  "OFTALMICO"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "DOLOCORDRALAN",
+        "composition":  "",
+        "quantity":  "",
+        "presentation":  "TABLETA",
+        "route":  "ORAL"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "",
+        "composition":  "PARACETAMOL  500 MG",
+        "quantity":  "",
+        "presentation":  "TABLETA",
+        "route":  "ORAL"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "",
+        "composition":  "PREDNISONA 5 MG",
+        "quantity":  "",
+        "presentation":  "TABLETA",
+        "route":  "ORAL"
+    },
+    {
+        "generic_name":  "",
+        "category":  "",
+        "brand":  "",
+        "composition":  "LEVOFLOXACINO 500 MG",
+        "quantity":  "",
+        "presentation":  "TABLETA",
+        "route":  "ORAL"
+    }
+]

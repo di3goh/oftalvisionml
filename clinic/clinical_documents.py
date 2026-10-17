@@ -1,179 +1,159 @@
 from io import BytesIO
 from pathlib import Path
-
+from xml.sax.saxutils import escape
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.utils import timezone
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.pdfgen import canvas
-
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, KeepTogether
 
 TYPE_HEADINGS = {
-    "exams": "RECETA DE EXÁMENES",
-    "medications": "RECETA DE MEDICAMENTOS",
-    "optical": "RECETA ÓPTICA",
-    "consultation": "CONSTANCIA DE CITA MÉDICA",
-    "medical_leave": "DESCANSO MÉDICO",
-    "optical_sale": "ORDEN ÓPTICA",
+    "exams": "RECETA DE EXÁMENES", "medications": "RECETA MÉDICA",
+    "optical": "RECETA ÓPTICA", "consultation": "CONSTANCIA DE CITA MÉDICA",
+    "medical_leave": "DESCANSO MÉDICO", "optical_sale": "ORDEN ÓPTICA",
 }
 
 
-def _line(canvas_obj, x1, y1, x2, y2, color=colors.HexColor("#1b1b1b")):
-    canvas_obj.setStrokeColor(color)
-    canvas_obj.setLineWidth(.45)
-    canvas_obj.line(x1, y1, x2, y2)
-
-
-def _paragraph(canvas_obj, text, x, y, width, font="Helvetica", size=9, leading=13):
-    words = (text or "Sin indicaciones.").split()
-    lines, current = [], ""
-    for word in words:
-        proposal = f"{current} {word}".strip()
-        if stringWidth(proposal, font, size) > width and current:
-            lines.append(current)
-            current = word
-        else:
-            current = proposal
-    if current:
-        lines.append(current)
-    canvas_obj.setFont(font, size)
-    for line in lines:
-        canvas_obj.drawString(x, y, line)
-        y -= leading
-    return y
-
-
 def build_pdf(document):
+    """Build a paginated, private PDF from the saved document snapshot."""
     buffer = BytesIO()
-    page_width, page_height = A4
-    c = canvas.Canvas(buffer, pagesize=A4)
-    margin = 20 * mm
-    logo_path = Path(settings.BASE_DIR) / "static" / "oftalvista-logo.png"
-    if logo_path.exists():
-        c.drawImage(str(logo_path), margin, page_height - 35 * mm, width=46 * mm, height=16 * mm,
-                    preserveAspectRatio=True, mask="auto")
-    c.setFillColor(colors.HexColor("#222222"))
-    c.setFont("Helvetica-Bold", 8)
-    c.drawRightString(page_width - margin, page_height - 24 * mm, "OFTALVISTA · CENTRO OFTALMOLÓGICO")
-    c.setFont("Helvetica", 7)
-    c.drawRightString(page_width - margin, page_height - 29 * mm, f"N.º {document.document_number}")
-    _line(c, margin, page_height - 41 * mm, page_width - margin, page_height - 41 * mm)
-    y = page_height - 53 * mm
-    c.setFont("Helvetica-Bold", 15)
-    c.drawString(margin, y, TYPE_HEADINGS[document.document_type])
-    y -= 12 * mm
-    c.setFont("Helvetica-Bold", 9)
-    c.drawString(margin, y, f"Paciente:  {document.patient.full_name}")
-    c.setFont("Helvetica", 9)
-    patient_number = document.patient_id or 0
-    c.drawString(margin, y - 6 * mm, f"Historia:  #{patient_number:05d}")
-    age = f"{document.patient.age} años" if document.patient.age is not None else "No registrada"
-    c.drawString(margin + 62 * mm, y - 6 * mm, f"Edad:  {age}")
-    c.drawRightString(page_width - margin, y - 6 * mm, f"Fecha:  {timezone.localdate():%d/%m/%Y}")
-    y -= 18 * mm
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="ClinicalBody", fontName="Helvetica", fontSize=10, leading=15,
+                              spaceAfter=5, textColor=colors.HexColor("#263c37"), splitLongWords=True))
+    styles.add(ParagraphStyle(name="ClinicalSmall", parent=styles["ClinicalBody"], fontSize=8, leading=12))
+    styles.add(ParagraphStyle(name="ClinicalHeading", parent=styles["ClinicalBody"], fontName="Helvetica-Bold",
+                              fontSize=11, spaceBefore=10, spaceAfter=7))
+    styles.add(ParagraphStyle(name="ClinicalTitle", parent=styles["ClinicalHeading"], fontSize=17, leading=22, spaceAfter=15))
+
+    def p(value, style="ClinicalBody"):
+        return Paragraph(escape(str(value if value not in (None, "") else "Sin registrar")).replace("\n", "<br/>"), styles[style])
+
+    def section(title, value):
+        if value not in (None, ""):
+            story.extend([p(title, "ClinicalHeading"), p(value)])
+
+    def table(rows, widths):
+        result = Table([[p(cell, "ClinicalSmall") for cell in row] for row in rows], colWidths=widths, repeatRows=1, splitInRow=1, hAlign="LEFT")
+        result.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eaf3ef")),
+            ("LINEBELOW", (0, 0), (-1, 0), .7, colors.HexColor("#a8c6bb")),
+            ("LINEBELOW", (0, 1), (-1, -1), .3, colors.HexColor("#e1e8e5")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ]))
+        return result
+
     payload = document.payload
-    c.setFillColor(colors.HexColor("#f1f3f4"))
-    c.rect(margin, y - 8 * mm, page_width - 2 * margin, 8 * mm, fill=1, stroke=0)
-    c.setFillColor(colors.black)
-    if document.document_type == "exams":
-        c.setFont("Helvetica-Bold", 8)
-        c.drawString(margin + 4 * mm, y - 5 * mm, "EXAMEN")
-        c.drawString(margin + 72 * mm, y - 5 * mm, "INDICACIÓN CLÍNICA")
-        c.drawString(margin + 143 * mm, y - 5 * mm, "PRIORIDAD")
-        y -= 15 * mm
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(margin + 4 * mm, y, payload.get("exam_type", "Examen oftalmológico"))
-        c.setFont("Helvetica", 9)
-        _paragraph(c, payload.get("indication"), margin + 72 * mm, y, 64 * mm)
-        c.drawString(margin + 143 * mm, y, payload.get("priority", "Normal"))
-        y -= 23 * mm
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y, "Observaciones")
-        y = _paragraph(c, payload.get("observations"), margin, y - 6 * mm, page_width - 2 * margin)
-    elif document.document_type == "medications":
-        c.setFont("Helvetica-Bold", 8)
-        c.drawString(margin + 4 * mm, y - 5 * mm, "MEDICAMENTO")
-        c.drawString(margin + 67 * mm, y - 5 * mm, "POSOLOGÍA")
-        c.drawString(margin + 132 * mm, y - 5 * mm, "VÍA")
-        y -= 15 * mm
-        medications = payload.get("medications") or [{field: payload.get(field, "") for field in ("medication", "presentation", "dose", "frequency", "duration", "route")}]
-        for medication in medications:
-            c.setFont("Helvetica-Bold", 10)
-            c.drawString(margin + 4 * mm, y, medication.get("medication") or "Medicamento")
-            c.setFont("Helvetica", 9)
-            posology = " · ".join(filter(None, [medication.get("presentation"), medication.get("dose"), medication.get("frequency"), medication.get("duration")]))
-            _paragraph(c, posology, margin + 67 * mm, y, 58 * mm)
-            c.drawString(margin + 132 * mm, y, medication.get("route") or "Oral")
-            y -= 14 * mm
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y, "Indicaciones especiales")
-        y = _paragraph(c, payload.get("instructions"), margin, y - 6 * mm, page_width - 2 * margin)
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y - 4 * mm, "Advertencias")
-        y = _paragraph(c, payload.get("warnings"), margin, y - 10 * mm, page_width - 2 * margin)
+    day = document.clinical_date
+    snapshot = payload.get("patient_snapshot", {})
+    name = snapshot.get("name", document.patient.full_name)
+    dni = snapshot.get("dni", document.patient.dni)
+    age = snapshot.get("age", document.patient.age_on(day))
+    age_text = str(age) + " años" if age is not None else "Sin registrar"
+    story = []
+    logo = Path(settings.BASE_DIR) / "static" / "oftalvista-logo.png"
+    if logo.exists():
+        image = Image(str(logo))
+        ratio = image.imageHeight / image.imageWidth
+        image.drawWidth = 48 * mm
+        image.drawHeight = image.drawWidth * ratio
+        image.hAlign = "LEFT"
+        story.extend([image, Spacer(1, 6 * mm)])
+    story.append(p(TYPE_HEADINGS[document.document_type], "ClinicalTitle"))
+    story.extend([p("Paciente: " + name), p("DNI: " + (dni or "Sin registrar") + "     Edad: " + age_text),
+                  p("Fecha de atención: " + day.strftime("%d/%m/%Y")), Spacer(1, 5 * mm)])
+
+    if document.document_type == "medications":
+        section("Diagnóstico", payload.get("diagnosis"))
+        medications = payload.get("medications", [payload] if payload.get("medication") else [])
+        rows = [["Medicamento / presentación", "Dosis, frecuencia y duración", "Indicaciones / vía"]]
+        for item in medications:
+            medication = item.get("generic_name") or item.get("medication", "")
+            brand = item.get("brand", "")
+            rows.append([
+                "\n".join(filter(None, [medication, brand, item.get("composition"), item.get("quantity"), item.get("presentation")])),
+                "\n".join(filter(None, [item.get("dose"), item.get("frequency"), item.get("duration")])),
+                "\n".join(filter(None, [item.get("instructions"), item.get("route")])),
+            ])
+        if medications:
+            story.append(table(rows, [57 * mm, 57 * mm, 56 * mm]))
+        section("Indicaciones generales", payload.get("instructions"))
+        section("Advertencias", payload.get("warnings"))
     elif document.document_type == "optical":
-        c.setFont("Helvetica-Bold", 8)
-        c.drawString(margin + 4 * mm, y - 5 * mm, "PARÁMETRO")
-        c.drawString(margin + 68 * mm, y - 5 * mm, "OJO DERECHO")
-        c.drawString(margin + 125 * mm, y - 5 * mm, "OJO IZQUIERDO")
-        y -= 15 * mm
-        labels = [("Esfera", "right_sphere", "left_sphere"), ("Cilindro", "right_cylinder", "left_cylinder"),
-                  ("Eje", "right_axis", "left_axis"), ("Adición", "right_add", "left_add")]
-        c.setFont("Helvetica", 9)
-        for label, right, left in labels:
-            c.drawString(margin + 4 * mm, y, label)
-            c.drawString(margin + 68 * mm, y, payload.get(right, "—"))
-            c.drawString(margin + 125 * mm, y, payload.get(left, "—"))
-            y -= 8 * mm
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y - 4 * mm, "Especificaciones")
-        c.setFont("Helvetica", 9)
-        specs = f"DP: {payload.get('pupillary_distance', '—')} · Lente: {payload.get('lens_type', '—')} · Material: {payload.get('material', '—')} · Tratamiento: {payload.get('treatment', '—')}"
-        y = _paragraph(c, specs, margin, y - 10 * mm, page_width - 2 * margin)
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y - 4 * mm, "Observaciones")
-        y = _paragraph(c, payload.get("observations"), margin, y - 10 * mm, page_width - 2 * margin)
+        def optical_value(eye, field, legacy=None):
+            value = payload.get(eye + "_" + field, payload.get(legacy, "") if legacy else "")
+            if isinstance(value, list):
+                return ", ".join(value)
+            if field in ("sphere", "cylinder", "add") and value not in ("", None):
+                try:
+                    return f"{float(value):+.2f}"
+                except (TypeError, ValueError):
+                    return value
+            if field == "axis" and value not in ("", None):
+                return str(value).rstrip("°") + "°"
+            if field == "pupillary_distance" and value not in ("", None):
+                return str(value) + " cm"
+            return value or "Sin registrar"
+        rows = [["Parámetro", "Ojo derecho (OD)", "Ojo izquierdo (OI)"]]
+        for label, field, legacy in [
+            ("Esfera", "sphere", None), ("Cilindro", "cylinder", None), ("Eje", "axis", None), ("Adición", "add", None),
+            ("Distancia pupilar", "pupillary_distance", None), ("Tipo de lente", "lens_type", None),
+            ("Tratamientos del lente", "treatments", None), ("Material", "material", None),
+        ]:
+            rows.append([label, optical_value("right", field, legacy), optical_value("left", field, legacy)])
+        story.append(table(rows, [50 * mm, 60 * mm, 60 * mm]))
+        legacy = payload.get("legacy_optical", {}) or {key: payload[key] for key in ("pupillary_distance", "lens_type", "material", "treatment") if payload.get(key)}
+        if legacy:
+            labels = {"pupillary_distance": "Distancia pupilar (unidad no registrada)", "lens_type": "Tipo de lente", "material": "Material", "treatment": "Tratamiento del lente"}
+            section("Especificaciones del registro anterior", "\n".join(f"{labels.get(key, key)}: {value}" for key, value in legacy.items()))
+        section("Observaciones", payload.get("observations"))
     elif document.document_type == "consultation":
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y - 5 * mm, "RESUMEN DE ATENCIÓN")
-        y = _paragraph(c, payload.get("consultation_summary"), margin, y - 15 * mm, page_width - 2 * margin)
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y - 4 * mm, "Indicaciones")
-        y = _paragraph(c, payload.get("instructions"), margin, y - 10 * mm, page_width - 2 * margin)
+        if payload.get("format") == "brief":
+            section("Diagnóstico", payload.get("diagnosis"))
+        else:
+            section("Motivo de consulta", payload.get("consultation_summary"))
+            section("Sugerencias", payload.get("instructions"))
+    elif document.document_type == "exams":
+        services = payload.get("services") or payload.get("selected_services")
+        if services:
+            for scope, heading in (("clinic", "Exámenes disponibles en la clínica"), ("referral", "Solicitar o derivar (disponibilidad por confirmar)"), ("other", "Otros")):
+                names = [item.get("name", "") for item in services if item.get("scope") == scope]
+                if names:
+                    section(heading, "\n".join("• " + name for name in names))
+        else:
+            section("Examen", payload.get("exam_type"))
+        story.append(table([["Indicación clínica", "Prioridad"],
+                            [payload.get("indication"), payload.get("priority", "Normal")]], [135 * mm, 35 * mm]))
+        section("Observaciones", payload.get("observations"))
     elif document.document_type == "medical_leave":
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(margin, y - 5 * mm, f"Se otorga descanso médico por {payload.get('leave_days', '—')} día(s).")
-        y -= 18 * mm
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y, "Motivo / diagnóstico")
-        y = _paragraph(c, payload.get("diagnosis"), margin, y - 6 * mm, page_width - 2 * margin)
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y - 4 * mm, "Desde / hasta")
-        y = _paragraph(c, f"{payload.get('leave_start', '—')} / {payload.get('leave_end', '—')}", margin, y - 10 * mm, page_width - 2 * margin)
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y - 4 * mm, "Indicaciones")
-        y = _paragraph(c, payload.get("instructions"), margin, y - 10 * mm, page_width - 2 * margin)
+        section("Descanso médico", "Se otorga descanso por " + str(payload.get("leave_days", "")) + " día(s).")
+        section("Motivo / diagnóstico", payload.get("diagnosis"))
+        section("Periodo", str(payload.get("leave_start", "")) + " al " + str(payload.get("leave_end", "")))
+        section("Indicaciones", payload.get("instructions"))
     else:
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(margin, y - 5 * mm, "DETALLE DE ORDEN")
-        y = _paragraph(c, payload.get("product_description"), margin, y - 15 * mm, page_width - 2 * margin)
-        c.setFont("Helvetica", 9)
-        y = _paragraph(c, f"Entrega: {payload.get('delivery_date', 'Por coordinar')} · Importe referencial: S/ {payload.get('amount', '—')}", margin, y - 4 * mm, page_width - 2 * margin)
-    signature_y = max(35 * mm, y - 25 * mm)
-    _line(c, page_width - margin - 55 * mm, signature_y, page_width - margin, signature_y)
-    c.setFont("Helvetica-Bold", 9)
+        section("Producto o servicio", payload.get("product_description"))
+        section("Importe referencial (S/)", payload.get("amount"))
+        section("Fecha de entrega", payload.get("delivery_date"))
+        section("Observaciones", payload.get("observations"))
+
     professional = payload.get("professional_name") or (document.created_by.get_full_name().strip() if document.created_by else "")
-    c.drawRightString(page_width - margin, signature_y - 5 * mm, professional or "Dr. Aníbal Orellana")
-    c.setFont("Helvetica", 7)
-    c.drawRightString(page_width - margin, signature_y - 9 * mm, "Centro Oftalmológico Oftalvista")
-    _line(c, margin, 22 * mm, page_width - margin, 22 * mm, colors.HexColor("#777777"))
-    c.setFont("Helvetica", 7)
-    c.drawString(margin, 16 * mm, "Oftalvista · Documento clínico generado por el sistema")
-    c.drawRightString(page_width - margin, 16 * mm, document.document_number)
-    c.save()
+    story.append(KeepTogether([Spacer(1, 14 * mm), p("________________________________"), p(professional or "Profesional tratante"), p("Firma del profesional", "ClinicalSmall")]))
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor("#b9cdc4"))
+        canvas.line(20 * mm, 18 * mm, 190 * mm, 18 * mm)
+        canvas.setFont("Helvetica", 7)
+        canvas.drawString(20 * mm, 13 * mm, "Oftalvista · " + document.document_number)
+        canvas.drawRightString(190 * mm, 13 * mm, "Página " + str(doc.page))
+        canvas.restoreState()
+
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm,
+                            topMargin=18 * mm, bottomMargin=25 * mm, title=TYPE_HEADINGS[document.document_type], author="Oftalvista")
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
     return buffer.getvalue()
 
 

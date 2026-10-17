@@ -13,3 +13,4 @@ models/legacy/*.json
 .pytest_cache/
 node_modules/
 static/app.css
+outputs/ui-review/

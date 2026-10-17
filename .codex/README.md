@@ -13,6 +13,7 @@ Oftalvista Sistema es un panel interno para un consultorio oftalmológico. Permi
 | Stack, componentes, rutas y límites entre módulos | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Recorridos de usuario y reglas de negocio | [FLOWS.md](FLOWS.md) |
 | Lenguaje visual, Tailwind, UX y responsive | [DESIGN.md](DESIGN.md) |
+| Revisión funcional, eventos del doctor y prueba manual de agenda | [UX_REVIEW.md](UX_REVIEW.md) |
 | Desarrollo, Docker, comandos, pruebas y despliegue | [OPERATIONS.md](OPERATIONS.md) |
 | Acceso, privacidad, archivos, modelo y WhatsApp | [SECURITY.md](SECURITY.md) |
 
@@ -27,4 +28,9 @@ El `README.md` de la raíz es la guía de instalación para personas; esta carpe
 - La instancia local puede tener un modelo sintético de demostración. La fuente efectiva se determina leyendo `models/attendance.json`, nunca suponiéndola.
 - El diseño del panel es de ancho completo, sin marco exterior centrado. Las superficies redondeadas son tarjetas internas, no el contenedor de toda la aplicación.
 
-Última revisión de esta referencia: 2026-09-16. Es una fotografía del proyecto, no una promesa de que cada servicio externo siga disponible.
+Última revisión de esta referencia: 2026-10-02. Es una fotografía del proyecto, no una promesa de que cada servicio externo siga disponible.
+
+
+## Actualización clínica de octubre de 2026
+
+El registro incorpora atenciones estructuradas, resumen de consulta anterior, antecedentes seleccionables, diagnóstico CIE-10, medicamentos con sugerencias, documentos por atención e imágenes con capas de anotación versionadas. Óptica registra cada ojo, centésimas con signo y DP en cm. La edad anterior y las notas/documentos históricos se conservan. El catálogo CIE-10 inicial es parcial y el material del lente permanece abierto a futuras opciones.

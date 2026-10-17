@@ -3,8 +3,12 @@ from .models import Appointment, Patient
 
 @admin.register(Patient)
 class PatientAdmin(admin.ModelAdmin):
-    list_display = ("full_name", "phone", "whatsapp_opt_in")
-    search_fields = ("full_name", "phone")
+    list_display = ("full_name", "dni", "computed_age", "phone", "whatsapp_opt_in")
+    search_fields = ("full_name", "dni", "phone")
+
+    @admin.display(description="Edad")
+    def computed_age(self, obj):
+        return obj.current_age
 
 @admin.register(Appointment)
 class AppointmentAdmin(admin.ModelAdmin):

@@ -3,29 +3,29 @@
 {% block content %}
 <div class="page-head dashboard-heading">
   <div><span class="eyebrow green">VISTA GENERAL DEL CONSULTORIO</span><h1>Buen día, {{ user.first_name|default:user.username }}</h1><p>Tu agenda y lo más importante de hoy, en un solo lugar.</p></div>
-  <a href="{% url 'appointment_new' %}" class="button primary"><svg class="h-4 w-4"><use href="#icon-plus"/></svg> Nueva cita</a>
+  <a href="{% url 'appointment_new' %}?day={{ selected_day|date:'Y-m-d' }}" class="button primary"><svg class="h-4 w-4"><use href="#icon-plus"/></svg> Nueva cita</a>
 </div>
 
 <div class="stats">
   <a class="stat-card" href="{% url 'patients' %}"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-users"/></svg></span><span class="stat-label">Pacientes registrados</span></div><strong>{{ patient_count }}</strong><small>Personas en tu directorio</small></a>
-  <a class="stat-card" href="{% url 'appointments' %}"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-calendar"/></svg></span><span class="stat-label">Citas para hoy</span></div><strong>{{ today_count }}</strong><small>Para hoy {{ today|date:'d \d\e F' }}</small></a>
-  <a class="stat-card" href="{% url 'appointments' %}?status=scheduled"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-users"/></svg></span><span class="stat-label">Próximos 7 días</span></div><strong>{{ upcoming_count }}</strong><small>Atenciones por realizar</small></a>
-  <a class="stat-card" href="{% url 'appointments' %}?status=missed"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-users"/></svg></span><span class="stat-label">Inasistencias del mes</span></div><strong>{{ missed_rate }}<span class="stat-unit">%</span></strong><small>{{ missed_count }} cita{{ missed_count|pluralize }} no atendida{{ missed_count|pluralize }}</small></a>
+  <a class="stat-card" href="{% url 'appointments' %}?day={{ today|date:'Y-m-d' }}"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-calendar"/></svg></span><span class="stat-label">Citas para hoy</span></div><strong>{{ today_count }}</strong><small>Para hoy {{ today|date:'d \d\e F' }}</small></a>
+  <a class="stat-card" href="{% url 'appointments' %}?status=scheduled&amp;period=upcoming"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-users"/></svg></span><span class="stat-label">Próximos 7 días</span></div><strong>{{ upcoming_count }}</strong><small>Atenciones por realizar</small></a>
+  <a class="stat-card" href="{% url 'appointments' %}?status=missed&amp;period=month"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-users"/></svg></span><span class="stat-label">Inasistencias del mes</span></div><strong>{{ missed_rate }}<span class="stat-unit">%</span></strong><small>{{ missed_count }} cita{{ missed_count|pluralize }} no atendida{{ missed_count|pluralize }}</small></a>
 </div>
 
-{% if perms.clinic.access_technical_dashboard %}<a class="technical-dashboard-link" href="{% url 'technical_dashboard' %}"><span class="technical-dashboard-icon"><svg><use href="#icon-shield"/></svg></span><span><strong>Diagnóstico de WhatsApp</strong><small>{% if technical_open_events %}{{ technical_open_events }} incidencia{{ technical_open_events|pluralize }} pendiente{{ technical_open_events|pluralize }} de revisión.{% else %}No hay advertencias ni errores pendientes de revisión.{% endif %}</small></span><span class="pill {% if technical_open_events %}danger{% else %}success{% endif %}">{% if technical_open_events %}Revisar{% else %}Sin pendientes{% endif %}</span><svg class="row-arrow"><use href="#icon-chevron-right"/></svg></a>{% endif %}
 
 <div class="dashboard-grid">
   <section class="panel agenda-panel">
-    <div class="panel-head"><div><h2>Agenda de citas</h2><p>Consulta y gestiona tus próximas atenciones</p></div><span class="month-pill"><svg><use href="#icon-calendar"/></svg>{{ selected_day|date:'F Y'|capfirst }}</span></div>
+    <div class="panel-head agenda-head"><div><h2>Agenda de citas</h2><p>Selecciona un día para ver tus pacientes</p></div><a class="button secondary compact" href="{% url 'dashboard' %}">Hoy</a></div>
+    <form method="get" class="agenda-date-jump"><label for="agenda-day">Ir a una fecha</label><input id="agenda-day" type="date" name="day" value="{{ selected_day|date:'Y-m-d' }}"><button class="button secondary compact">Ver agenda</button></form>
     <div class="week-navigation">
       <a class="week-arrow" href="{% url 'dashboard' %}?day={{ previous_week|date:'Y-m-d' }}" aria-label="Semana anterior"><svg><use href="#icon-chevron-left"/></svg></a>
-      <div class="week-days">{% for day in week_days %}<a href="{% url 'dashboard' %}?day={{ day.date|date:'Y-m-d' }}" class="week-day {% if day.selected %}selected{% endif %}"><span>{{ day.date|date:'D' }}</span><strong>{{ day.date|date:'d' }}</strong></a>{% endfor %}</div>
+      <div class="week-days">{% for day in week_days %}<a href="{% url 'dashboard' %}?day={{ day.date|date:'Y-m-d' }}" class="week-day {% if day.selected %}selected{% endif %}" aria-label="{{ day.date|date:'l, d F Y' }}{% if day.selected %}, seleccionado{% endif %}" {% if day.selected %}aria-current="date"{% endif %}><span>{{ day.date|date:'D' }}</span><strong>{{ day.date|date:'d' }}</strong></a>{% endfor %}</div>
       <a class="week-arrow" href="{% url 'dashboard' %}?day={{ next_week|date:'Y-m-d' }}" aria-label="Semana siguiente"><svg><use href="#icon-chevron-right"/></svg></a>
     </div>
-    <div class="day-summary"><span>{{ selected_day|date:'l, d \d\e F'|capfirst }}</span><small>{{ day_appointments|length }} cita{{ day_appointments|length|pluralize }}</small></div>
+    <div class="day-summary"><span>{{ selected_day|date:'l, d \d\e F'|capfirst }}</span><a class="text-link" href="{% url 'appointments' %}?day={{ selected_day|date:'Y-m-d' }}">{{ day_count }} cita{{ day_count|pluralize }} →</a></div>
     {% if day_appointments %}<div class="agenda-list">
-      {% for item in day_appointments %}<a class="agenda-item" href="{% url 'appointment_edit' item.pk %}">
+      {% for item in day_appointments %}<div class="agenda-row"><a class="agenda-item" href="{% if perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry %}{% url 'patient_history' item.patient_id %}{% else %}{% url 'appointment_edit' item.pk %}{% endif %}">
         <span class="person-avatar">{{ item.patient.full_name|first|upper }}</span>
         <span class="agenda-person"><strong>{{ item.patient.full_name }}</strong><small>{{ item.reason|default:'Consulta oftalmológica' }}</small></span>
         <span class="agenda-meta">
@@ -33,17 +33,17 @@
           {% if item.risk_probability is not None %}<span class="agenda-risk {% if item.risk_level == 'Alto' %}danger{% elif item.risk_level == 'Medio' %}warning{% else %}success{% endif %}" title="Probabilidad estimada de inasistencia">Riesgo {{ item.risk_level }} · {{ item.risk_percent }}%</span>{% endif %}
           <span class="pill agenda-status {% if item.status == 'attended' %}success{% elif item.status == 'missed' %}danger{% elif item.status == 'cancelled' %}neutral{% else %}scheduled{% endif %}">{{ item.get_status_display }}</span>
         </span>
-      </a>{% endfor %}
-    </div>{% else %}<div class="empty-state"><div class="empty-icon"><svg><use href="#icon-calendar"/></svg></div><strong>Sin citas para este día</strong><p>La agenda está libre. Puedes elegir otro día o programar una cita.</p><a href="{% url 'appointment_new' %}" class="button secondary">Programar cita</a></div>{% endif %}
+      </a>{% if item.status == 'scheduled' and item.starts_at <= now and perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry and perms.clinic.add_clinicalentry %}<div class="agenda-row-actions"><a class="button primary compact" href="{% url 'clinical_entry_new' item.patient_id %}?appointment={{ item.pk }}">Iniciar atención →</a></div>{% endif %}</div>{% endfor %}
+    </div>{% else %}<div class="empty-state"><div class="empty-icon"><svg><use href="#icon-calendar"/></svg></div><strong>Sin citas para este día</strong><p>La agenda está libre. Puedes elegir otro día o programar una cita.</p><a href="{% url 'appointment_new' %}?day={{ selected_day|date:'Y-m-d' }}" class="button secondary">Programar cita</a></div>{% endif %}
   </section>
 
   <aside class="summary-panel panel">
-    <div class="panel-head"><div><h2>Resumen de citas</h2><p>Semana seleccionada</p></div><span class="summary-filter">Esta semana <svg><use href="#icon-chevron-right"/></svg></span></div>
+    <div class="panel-head"><div><h2>Resumen de citas</h2><p>Semana seleccionada</p></div><span class="summary-filter">{{ week_days.0.date|date:'d/m' }} – {{ week_days.6.date|date:'d/m' }}</span></div>
     <div class="appointment-chart" aria-label="Citas programadas, atendidas e inasistencias de la semana">
       <div class="chart-grid" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
       <div class="chart-columns">
         {% for day in chart_days %}<div class="chart-day">
-          <div class="chart-bars"><span class="bar scheduled-bar" style="height: max(3px, {{ day.scheduled_height }}%)" title="{{ day.scheduled }} programadas"></span><span class="bar attended-bar" style="height: max(3px, {{ day.attended_height }}%)" title="{{ day.attended }} atendidas"></span><span class="bar missed-bar" style="height: max(3px, {{ day.missed_height }}%)" title="{{ day.missed }} inasistencias"></span></div>
+          <div class="chart-bars"><span class="bar scheduled-bar" style="height: {{ day.scheduled_height }}%" title="{{ day.scheduled }} programadas"></span><span class="bar attended-bar" style="height: {{ day.attended_height }}%" title="{{ day.attended }} atendidas"></span><span class="bar missed-bar" style="height: {{ day.missed_height }}%" title="{{ day.missed }} inasistencias"></span></div>
           <small>{{ day.date|date:'D'|capfirst }}<strong>{{ day.date|date:'d' }}</strong></small>
         </div>{% endfor %}
       </div>
@@ -52,4 +52,5 @@
     <div class="summary-totals"><span><strong>{{ week_attended }}</strong><small>Atendidas</small></span><span><strong>{{ week_cancelled }}</strong><small>Canceladas</small></span><span><strong>{{ week_missed_rate }}%</strong><small>Inasistencias</small></span></div>
   </aside>
 </div>
+{% if perms.clinic.access_technical_dashboard %}<a class="technical-dashboard-link" href="{% url 'technical_dashboard' %}"><span class="technical-dashboard-icon"><svg><use href="#icon-shield"/></svg></span><span><strong>Diagnóstico de WhatsApp</strong><small>{% if technical_open_events %}{{ technical_open_events }} incidencia{{ technical_open_events|pluralize }} pendiente{{ technical_open_events|pluralize }} de revisión.{% else %}No hay advertencias ni errores pendientes de revisión.{% endif %}</small></span><span class="pill {% if technical_open_events %}danger{% else %}success{% endif %}">{% if technical_open_events %}Revisar{% else %}Sin pendientes{% endif %}</span><svg class="row-arrow"><use href="#icon-chevron-right"/></svg></a>{% endif %}
 {% endblock %}

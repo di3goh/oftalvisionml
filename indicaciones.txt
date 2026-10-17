@@ -1,0 +1,223 @@
+Necesito modificar el sistema actual de historia clínica oftalmológica siguiendo las indicaciones obtenidas en una reunión médica.
+
+Antes de realizar cambios:
+
+1. Revisa la estructura actual del proyecto.
+2. Identifica los módulos existentes de pacientes, historias clínicas, consultas, diagnósticos, tratamientos, recetas y recetas ópticas.
+3. Conserva la funcionalidad existente y evita reescribir componentes que ya funcionan.
+4. Verifica el modelo de datos, las relaciones entre pacientes e historias clínicas y el sistema de almacenamiento actual.
+5. Si alguna funcionalidad ya existe, mejórala en lugar de duplicarla.
+
+Requerimientos funcionales:
+
+## Datos del paciente e historia clínica
+
+La ficha del paciente debe incluir:
+
+- Nombre completo
+- DNI
+- Fecha de nacimiento
+- Edad calculada automáticamente
+- Procedencia
+- Número telefónico
+
+El teléfono debe aparecer en la historia clínica, pero no debe imprimirse en la receta médica.
+
+Un mismo paciente debe poder tener múltiples historias clínicas o múltiples atenciones. Cada atención debe conservar su fecha y no debe sobrescribir consultas anteriores.
+
+## Registro de atención
+
+Cada consulta debe permitir registrar:
+
+- Motivo de consulta
+- Tiempo de enfermedad
+- Signos y síntomas
+- Antecedentes médicos
+- Observaciones
+- Diagnóstico
+- Tratamiento
+
+Los antecedentes deben poder seleccionarse mediante opciones:
+
+- Hipertensión
+- Diabetes
+- Glaucoma
+- Alergias
+- Alergias medicamentosas
+- Otros
+
+Cuando se seleccione “Otros” o alergias, debe aparecer un campo de texto para escribir la información adicional.
+
+Debe existir un cuadro de observaciones editable.
+
+## Resumen de consultas anteriores
+
+Cuando se cree una segunda consulta o una nueva atención para un paciente existente, mostrar un resumen puntual de la consulta anterior con:
+
+- Fecha
+- Motivo de consulta
+- Observaciones
+- Diagnóstico
+- Tratamiento indicado
+
+El resumen debe ser visible antes o durante el registro de la nueva consulta, sin modificar la información histórica.
+
+## Evaluación oftalmológica
+
+Agregar o verificar los siguientes campos:
+
+- Biomicroscopia
+- Tonometría del ojo derecho
+- Tonometría del ojo izquierdo
+- Observaciones oftalmológicas
+
+La historia clínica debe permitir asociar imágenes de los ojos.
+
+Investigar la forma más adecuada de permitir sobre la imagen:
+
+- Dibujar
+- Marcar zonas
+- Seleccionar áreas
+- Agregar anotaciones
+
+Las anotaciones deben guardarse junto con la consulta correspondiente y no deben alterar la imagen original. Si ya existe una imagen o herramienta de anotación, conservarla y mejorarla.
+
+## Diagnóstico
+
+El diagnóstico debe incluir:
+
+- Código CIE-10
+- Nombre o descripción del diagnóstico
+- Categoría
+
+La impresión diagnóstica debe tener opciones predeterminadas y permitir buscar o filtrar diagnósticos por categoría.
+
+Como mínimo, incluir categorías como:
+
+- Catarata
+- Trastornos de refracción
+- Otros trastornos oftalmológicos
+
+El código CIE-10 debe guardarse junto al diagnóstico y mostrarse en la historia clínica.
+
+## Tratamiento y medicamentos
+
+El tratamiento debe quedar asociado a la consulta y a la fecha en que fue indicado.
+
+Permitir registrar medicamentos con:
+
+- Nombre genérico
+- Marca comercial
+- Presentación o descripción
+- Dosis
+- Frecuencia
+- Duración
+- Indicaciones
+
+Cuando el usuario escriba un medicamento, mostrar sugerencias de medicamentos existentes. Después debe poder seleccionarse la marca comercial correspondiente.
+
+No eliminar la descripción de medicamentos que ya existe; integrarla con el nuevo sistema de sugerencias.
+
+El tratamiento registrado debe poder utilizarse para generar la receta médica.
+
+## Receta médica
+
+La receta médica debe generarse desde el tratamiento de una consulta específica y debe conservar la fecha correspondiente.
+
+La receta médica debe mostrar únicamente:
+
+- Nombre del paciente
+- DNI
+- Edad
+- Diagnóstico
+- Medicamentos e indicaciones
+
+No mostrar el número telefónico en la receta.
+
+El diagnóstico debe incluir también el código CIE-10 cuando corresponda.
+
+## Constancia médica de cita
+
+Implementar una constancia médica con:
+
+- Nombre del paciente
+- DNI
+- Edad
+- Motivo de consulta
+- Sugerencias
+
+Además, evaluar si conviene permitir un formato resumido que muestre:
+
+- Nombre
+- Edad
+- Diagnóstico
+
+Si es posible, manejar ambos como formatos de impresión seleccionables sin duplicar la información.
+
+## Receta óptica
+
+La receta óptica debe permitir registrar los datos para cada ojo:
+
+- Esfera
+- Cilindro
+- Eje
+- Adición
+- Distancia pupilar
+- Tipo de lente
+- Tratamiento del lente
+- Material del lente
+
+Los campos de esfera, cilindro y adición deben:
+
+- Aceptar números positivos y negativos
+- Permitir decimales
+- Mostrarse siempre con dos decimales
+- Ejemplos válidos: +1.24, +1.25, -2.50
+
+El eje debe permitir seleccionar valores en grados, por ejemplo 10°, 20°, 30°, etc., idealmente desde 0° hasta 180°.
+
+La distancia pupilar debe registrarse en centímetros.
+
+Los campos “Tipo de lente” y “Tratamiento del lente” deben ser desplegables y permitir varias opciones. Un lente puede tener más de un tratamiento.
+
+El campo “Material del lente” debe quedar preparado para recibir posteriormente las opciones que serán definidas por el usuario.
+
+## Persistencia y seguridad de datos
+
+La historia clínica es el módulo más importante. Toda la información debe guardarse correctamente en el servidor:
+
+- Datos del paciente
+- Consultas
+- Diagnósticos
+- Códigos CIE-10
+- Tratamientos
+- Medicamentos
+- Recetas
+- Recetas ópticas
+- Imágenes
+- Anotaciones sobre imágenes
+- Fechas de atención
+
+Verificar que una nueva consulta no sobrescriba las anteriores.
+
+## Requisitos técnicos
+
+- Analiza primero el código y el esquema actual de base de datos.
+- Reutiliza componentes existentes.
+- Mantén compatibilidad con los datos ya registrados.
+- Agrega migraciones si son necesarias.
+- Valida los campos obligatorios.
+- Valida DNI, fechas y valores numéricos.
+- Para esfera, cilindro y adición, mostrar siempre dos decimales.
+- Evita duplicar pacientes por error.
+- Mantén un historial por paciente y por consulta.
+- Actualiza las pantallas, formularios, API, base de datos y generación de documentos que sean necesarios.
+- Agrega pruebas para las funciones nuevas o modifica las existentes.
+- Al finalizar, ejecuta las pruebas y verifica que el sistema compile y funcione.
+
+Antes de comenzar a modificar, entrega un breve análisis de:
+
+1. Qué partes del sistema actual serán modificadas.
+2. Qué tablas o modelos deberán cambiar.
+3. Qué información ya existe y puede reutilizarse.
+4. Qué puntos requieren una decisión adicional.

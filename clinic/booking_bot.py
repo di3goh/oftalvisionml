@@ -14,6 +14,7 @@ YES_WORDS = ("si", "s", "confirmar", "confirmo", "acepto")
 NO_WORDS = ("no", "n")
 DATE_RE = re.compile(r"^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$")
 TIME_RE = re.compile(r"^(\d{1,2}):(\d{2})$")
+PHONE_RE = re.compile(r"^\+?[1-9]\d{7,14}$")
 
 
 def normalized(value):
@@ -73,9 +74,20 @@ def flow(conversation, incoming):
     if conversation.step == "idle":
         if any(re.search(rf"\b{word}\b", text) for word in INTENT_WORDS):
             reset(conversation)
-            conversation.step = "name"
-            return "Te ayudo a reservar una cita. Escribe tu nombre y apellido completos. Puedes escribir CANCELAR en cualquier momento."
+            if conversation.phone:
+                conversation.step = "name"
+                return "Te ayudo a reservar una cita. Escribe tu nombre y apellido completos. Puedes escribir CANCELAR en cualquier momento."
+            conversation.step = "phone"
+            return ("Te ayudo a reservar una cita. Para identificar tu ficha, escribe tu número de WhatsApp "
+                    "con código de país, por ejemplo +51987654321. Puedes escribir CANCELAR en cualquier momento.")
         return "Hola, soy el asistente de Oftalvista. Para reservar una cita escribe CITA. Para otros asuntos, comunícate con recepción."
+    if conversation.step == "phone":
+        candidate = re.sub(r"[\s()-]", "", incoming.strip())
+        if not PHONE_RE.fullmatch(candidate):
+            return "Escribe tu número con código de país, por ejemplo +51987654321."
+        conversation.phone = "+" + candidate.lstrip("+")
+        conversation.step = "name"
+        return "Escribe tu nombre y apellido completos, por favor."
     if conversation.step == "name":
         name = " ".join(incoming.strip().split())
         if len(name) < 5 or len(name) > 160 or len(name.split()) < 2 or not any(c.isalpha() for c in name):
@@ -189,11 +201,14 @@ def flow(conversation, incoming):
     return "Para reservar una cita escribe CITA."
 
 
-def process_message(phone, message_id, body):
+def process_message(remote_jid, phone, message_id, body):
     """Return a new reply record, or None when Evolution redelivers a message."""
     with transaction.atomic():
-        conversation, _ = BookingConversation.objects.get_or_create(phone=phone)
+        conversation, _ = BookingConversation.objects.get_or_create(
+            remote_jid=remote_jid, defaults={"phone": phone})
         conversation = BookingConversation.objects.select_for_update().get(pk=conversation.pk)
+        if phone and not conversation.phone:
+            conversation.phone = phone
         if InboundWhatsAppMessage.objects.filter(message_id=message_id).exists():
             return None
         if conversation.updated_at < timezone.now() - timedelta(minutes=30):

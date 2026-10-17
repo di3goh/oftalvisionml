@@ -1,7 +1,7 @@
 from django.conf import settings
 from datetime import timedelta
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import RegexValidator, MinValueValidator, MaxValueValidator
 from django.db import models
 from django.utils import timezone
 from uuid import uuid4
@@ -14,8 +14,9 @@ class Patient(models.Model):
     FEMALE = "femenino"
     SEX_CHOICES = [(MALE, "Masculino"), (FEMALE, "Femenino")]
     full_name = models.CharField("nombre completo", max_length=160)
-    dni = models.CharField("DNI", max_length=8, blank=True)
+    dni = models.CharField("DNI", max_length=8, blank=True, validators=[RegexValidator(r"^[0-9]{8}$", "Ingresa un DNI peruano de 8 dígitos.")])
     age = models.PositiveSmallIntegerField("edad", null=True, blank=True)
+    birth_date = models.DateField("fecha de nacimiento", null=True, blank=True)
     district = models.CharField("distrito", max_length=100, blank=True)
     registered_sex = models.CharField("sexo registrado", max_length=10, choices=SEX_CHOICES, blank=True)
     phone = models.CharField("WhatsApp", max_length=16, blank=True, validators=[phone_validator])
@@ -28,6 +29,37 @@ class Patient(models.Model):
 
     def __str__(self):
         return self.full_name
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        unchanged_dni = self.pk and Patient.objects.filter(pk=self.pk, dni=self.dni).exists()
+        if self.dni and not unchanged_dni and Patient.objects.filter(dni=self.dni).exclude(pk=self.pk).exists():
+            errors["dni"] = "Ya existe un paciente con este DNI. Utiliza su ficha para registrar otra atención."
+        today = timezone.localdate()
+        if self.birth_date and (self.birth_date > today or self.birth_date.year < today.year - 120):
+            errors["birth_date"] = "Registra una fecha de nacimiento válida."
+        if self.age is not None and not 0 <= self.age <= 120:
+            errors["age"] = "Registra una edad entre 0 y 120 años."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.birth_date:
+            self.age = self.age_on()
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = set(kwargs["update_fields"]) | {"age"}
+        return super().save(*args, **kwargs)
+
+    def age_on(self, day=None):
+        day = day or timezone.localdate()
+        if self.birth_date:
+            return day.year - self.birth_date.year - ((day.month, day.day) < (self.birth_date.month, self.birth_date.day))
+        return self.age
+
+    @property
+    def current_age(self):
+        return self.age_on()
 
 class Appointment(models.Model):
     SCHEDULED = "scheduled"
@@ -86,7 +118,8 @@ class Appointment(models.Model):
         return reminder_display(self)
 
 class BookingConversation(models.Model):
-    phone = models.CharField(max_length=16, unique=True, validators=[phone_validator])
+    remote_jid = models.CharField(max_length=80, unique=True)
+    phone = models.CharField(max_length=16, null=True, blank=True, db_index=True, validators=[phone_validator])
     step = models.CharField(max_length=20, default="idle")
     full_name = models.CharField(max_length=160, blank=True)
     appointment_reason = models.CharField(max_length=160, blank=True)
@@ -197,6 +230,9 @@ class MedicalHistory(models.Model):
     family_history = models.TextField("antecedentes familiares", blank=True, max_length=3000)
     allergies = models.TextField("alergias", blank=True, max_length=2000)
     medications = models.TextField("medicación actual", blank=True, max_length=2000)
+    conditions = models.JSONField(default=list, blank=True)
+    drug_allergies = models.TextField("RAMs (reacciones adversas a medicamentos)", blank=True, max_length=2000)
+    other_history = models.TextField("otros antecedentes", blank=True, max_length=2000)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
                                    related_name="updated_medical_histories")
     updated_at = models.DateTimeField(auto_now=True)
@@ -224,6 +260,15 @@ class ClinicalEntry(models.Model):
     findings = models.TextField("evaluación y hallazgos", blank=True, max_length=3000)
     assessment = models.TextField("impresión clínica", blank=True, max_length=3000)
     plan = models.TextField("plan e indicaciones", blank=True, max_length=3000)
+    structured = models.BooleanField(default=False)
+    illness_duration = models.CharField("tiempo de enfermedad", max_length=160, blank=True)
+    symptoms = models.TextField("signos y síntomas", max_length=3000, blank=True)
+    observations = models.TextField("observaciones", max_length=3000, blank=True)
+    biomicroscopy = models.TextField("biomicroscopia", max_length=3000, blank=True)
+    tonometry_right = models.DecimalField("tonometría OD (mmHg)", max_digits=5, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(100)])
+    tonometry_left = models.DecimalField("tonometría OI (mmHg)", max_digits=5, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(100)])
+    ophthalmic_observations = models.TextField("observaciones oftalmológicas", max_length=3000, blank=True)
+    background_snapshot = models.JSONField(default=dict, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
                                    related_name="created_clinical_entries")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -233,6 +278,10 @@ class ClinicalEntry(models.Model):
         verbose_name = "entrada clínica"
         verbose_name_plural = "entradas clínicas"
         default_permissions = ("add", "view")
+        constraints = [
+            models.CheckConstraint(condition=models.Q(tonometry_right__isnull=True) | models.Q(tonometry_right__gte=0, tonometry_right__lte=100), name="valid_right_tonometry"),
+            models.CheckConstraint(condition=models.Q(tonometry_left__isnull=True) | models.Q(tonometry_left__gte=0, tonometry_left__lte=100), name="valid_left_tonometry"),
+        ]
 
     def clean(self):
         errors = {}
@@ -313,7 +362,9 @@ class ClinicalDocument(models.Model):
     ]
     STATUS_CHOICES = [(DRAFT, "Borrador"), (GENERATED, "PDF generado"),
                       (SENT_TO_PRINT, "Enviado a impresiones")]
-    appointment = models.ForeignKey(Appointment, on_delete=models.PROTECT, related_name="clinical_documents")
+    appointment = models.ForeignKey(Appointment, null=True, blank=True, on_delete=models.PROTECT, related_name="clinical_documents")
+    entry = models.ForeignKey(ClinicalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="documents")
+    issued_on = models.DateField("fecha de atención", null=True, blank=True)
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="clinical_documents")
     document_type = models.CharField(max_length=16, choices=TYPE_CHOICES)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=DRAFT)
@@ -331,9 +382,18 @@ class ClinicalDocument(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.document_number:
-            latest = ClinicalDocument.objects.order_by("-pk").values_list("pk", flat=True).first() or 0
-            self.document_number = f"DOC-{latest + 1:06d}"
+            self.document_number = f"DOC-{uuid4().hex[:16].upper()}"
         super().save(*args, **kwargs)
+
+    @property
+    def clinical_date(self):
+        if self.issued_on:
+            return self.issued_on
+        if self.entry_id:
+            return timezone.localtime(self.entry.occurred_at).date()
+        if self.appointment_id:
+            return timezone.localtime(self.appointment.starts_at).date()
+        return timezone.localtime(self.created_at).date() if self.created_at else timezone.localdate()
 
     @property
     def download_filename(self):
@@ -341,8 +401,112 @@ class ClinicalDocument(models.Model):
         name = normalize("NFKD", self.patient.full_name).encode("ascii", "ignore").decode()
         name = "_".join("".join(char for char in word if char.isalnum()) for word in name.split()) or "Paciente"
         labels = {self.EXAMS: "RecetaExamenes", self.MEDICATIONS: "RecetaMedica", self.OPTICAL: "RecetaOptica", self.CONSULTATION: "ConstanciaCita", self.MEDICAL_LEAVE: "DescansoMedico", self.OPTICAL_SALE: "OrdenOptica"}
-        generated_on = timezone.localtime(self.created_at).date() if self.created_at else timezone.localdate()
+        generated_on = self.clinical_date
         return f"{name}_{labels[self.document_type]}_{generated_on:%d%m%Y}.pdf"
+
+
+DIAGNOSIS_CATEGORIES = [
+    ("cataract", "Catarata"), ("refraction", "Trastornos de refracción"),
+    ("other", "Otros trastornos oftalmológicos"),
+]
+
+
+class Diagnosis(models.Model):
+    code = models.CharField("CIE-10", max_length=12, unique=True)
+    name = models.CharField("diagnóstico", max_length=240)
+    category = models.CharField("categoría", max_length=20, choices=DIAGNOSIS_CATEGORIES)
+
+    class Meta:
+        ordering = ["category", "name"]
+
+    def __str__(self):
+        return f"{self.code} · {self.name}"
+
+
+class EntryDiagnosis(models.Model):
+    entry = models.ForeignKey(ClinicalEntry, on_delete=models.PROTECT, related_name="diagnoses")
+    catalog = models.ForeignKey(Diagnosis, null=True, on_delete=models.SET_NULL)
+    code = models.CharField(max_length=12)
+    name = models.CharField(max_length=240)
+    category = models.CharField(max_length=20, choices=DIAGNOSIS_CATEGORIES)
+
+    class Meta:
+        ordering = ["pk"]
+
+
+class Medication(models.Model):
+    generic_name = models.CharField("nombre genérico", max_length=160, blank=True)
+    category = models.CharField("categoría del documento fuente", max_length=160, blank=True)
+    brand = models.CharField("marca comercial", max_length=160, blank=True)
+    composition = models.CharField("composición", max_length=500, blank=True)
+    quantity = models.CharField("cantidad", max_length=120, blank=True)
+    presentation = models.CharField("presentación / descripción", max_length=240, blank=True)
+    route = models.CharField("vía de administración", max_length=80, blank=True)
+
+    class Meta:
+        ordering = ["generic_name", "brand"]
+        constraints = [models.UniqueConstraint(fields=["generic_name", "brand", "composition", "quantity", "presentation", "route"], name="unique_medication_catalog_item")]
+
+
+class EntryMedication(models.Model):
+    entry = models.ForeignKey(ClinicalEntry, on_delete=models.PROTECT, related_name="medications")
+    catalog = models.ForeignKey(Medication, null=True, on_delete=models.SET_NULL)
+    generic_name = models.CharField("nombre genérico", max_length=160, blank=True)
+    brand = models.CharField("marca comercial", max_length=160, blank=True)
+    composition = models.CharField("composición", max_length=500, blank=True)
+    quantity = models.CharField("cantidad", max_length=120, blank=True)
+    presentation = models.CharField("presentación / descripción", max_length=240, blank=True)
+    dose = models.CharField("dosis", max_length=160)
+    frequency = models.CharField("frecuencia", max_length=160)
+    duration = models.CharField("duración", max_length=160)
+    route = models.CharField("vía", max_length=80, blank=True)
+    instructions = models.CharField("indicaciones", max_length=1000, blank=True)
+
+    class Meta:
+        ordering = ["pk"]
+
+
+class ClinicalService(models.Model):
+    CLINIC = "clinic"
+    REFERRAL = "referral"
+    SCOPE_CHOICES = [(CLINIC, "Disponible en la clínica"), (REFERRAL, "Solicitar o derivar")]
+    name = models.CharField("nombre", max_length=200, unique=True)
+    scope = models.CharField("alcance", max_length=16, choices=SCOPE_CHOICES)
+    active = models.BooleanField(default=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["scope", "position", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+def clinical_image_upload_to(instance, filename):
+    suffix = filename.rsplit(".", 1)[-1].lower()
+    return f"clinical_images/{uuid4().hex}.{suffix}"
+
+
+class ClinicalImage(models.Model):
+    entry = models.ForeignKey(ClinicalEntry, on_delete=models.PROTECT, related_name="images")
+    original = models.FileField(upload_to=clinical_image_upload_to)
+    eye = models.CharField("ojo", max_length=5, choices=[("OD", "Ojo derecho"), ("OI", "Ojo izquierdo"), ("both", "Ambos ojos")])
+    caption = models.CharField("descripción", max_length=240, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ImageAnnotation(models.Model):
+    image = models.ForeignKey(ClinicalImage, on_delete=models.PROTECT, related_name="annotations")
+    shapes = models.JSONField(default=list)
+    note = models.CharField("observación de la imagen", max_length=2000, blank=True)
+    revision = models.PositiveIntegerField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-revision"]
+        constraints = [models.UniqueConstraint(fields=["image", "revision"], name="unique_image_annotation_revision")]
 
 
 class RevenueEntry(models.Model):
