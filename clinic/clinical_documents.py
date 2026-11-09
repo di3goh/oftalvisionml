@@ -1,4 +1,5 @@
 from io import BytesIO
+import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 from django.conf import settings
@@ -7,13 +8,36 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, KeepTogether
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, KeepTogether, TopPadder
 
 TYPE_HEADINGS = {
     "exams": "RECETA DE EXÁMENES", "medications": "RECETA MÉDICA",
     "optical": "RECETA ÓPTICA", "consultation": "CONSTANCIA DE CITA MÉDICA",
     "medical_leave": "DESCANSO MÉDICO", "optical_sale": "ORDEN ÓPTICA",
 }
+
+
+def medication_identity(item):
+    """Separate a single explicit strength; never infer dose or alter compounds."""
+    name = item.get("generic_name") or item.get("medication", "")
+    composition = item.get("composition", "")
+    strength = ""
+    pattern = r"^(.+?)\s+(\d+(?:[.,]\d+)?\s*(?:MG|MCG|G|GR|%|UI)(?:\s*/\s*(?:\d+(?:[.,]\d+)?\s*)?ML)?)$"
+    source = composition or name
+    match = re.fullmatch(pattern, source.strip(), flags=re.IGNORECASE)
+    if match and not re.search(r"[+;/]|\d", match[1]):
+        strength = match[2]
+        if composition:
+            composition = match[1]
+        else:
+            name = match[1]
+    parts = []
+    for value in (name, item.get("brand"), composition, item.get("presentation")):
+        if value and value.strip().casefold() not in [p.casefold() for p in parts]:
+            parts.append(value.strip())
+    if item.get("quantity"):
+        parts.append("Contenido / cantidad: " + item["quantity"])
+    return "\n".join(parts), strength
 
 
 def build_pdf(document):
@@ -28,14 +52,16 @@ def build_pdf(document):
     styles.add(ParagraphStyle(name="ClinicalTitle", parent=styles["ClinicalHeading"], fontSize=17, leading=22, spaceAfter=15))
 
     def p(value, style="ClinicalBody"):
-        return Paragraph(escape(str(value if value not in (None, "") else "Sin registrar")).replace("\n", "<br/>"), styles[style])
+        empty = "" if document.document_type == "medications" else "Sin registrar"
+        return Paragraph(escape(str(value if value not in (None, "") else empty)).replace("\n", "<br/>"), styles[style])
 
     def section(title, value):
         if value not in (None, ""):
             story.extend([p(title, "ClinicalHeading"), p(value)])
 
     def table(rows, widths):
-        result = Table([[p(cell, "ClinicalSmall") for cell in row] for row in rows], colWidths=widths, repeatRows=1, splitInRow=1, hAlign="LEFT")
+        result = Table([[p(cell, "ClinicalSmall") for cell in row] for row in rows], colWidths=widths, repeatRows=1, splitInRow=1, hAlign="LEFT",
+                       minRowHeights=[0] + [14 * mm] * (len(rows) - 1) if document.document_type == "medications" else None)
         result.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eaf3ef")),
             ("LINEBELOW", (0, 0), (-1, 0), .7, colors.HexColor("#a8c6bb")),
@@ -52,7 +78,7 @@ def build_pdf(document):
     name = snapshot.get("name", document.patient.full_name)
     dni = snapshot.get("dni", document.patient.dni)
     age = snapshot.get("age", document.patient.age_on(day))
-    age_text = str(age) + " años" if age is not None else "Sin registrar"
+    age_text = str(age) + " años" if age is not None else ("________________" if document.document_type == "medications" else "Sin registrar")
     story = []
     logo = Path(settings.BASE_DIR) / "static" / "oftalvista-logo.png"
     if logo.exists():
@@ -63,25 +89,32 @@ def build_pdf(document):
         image.hAlign = "LEFT"
         story.extend([image, Spacer(1, 6 * mm)])
     story.append(p(TYPE_HEADINGS[document.document_type], "ClinicalTitle"))
-    story.extend([p("Paciente: " + name), p("DNI: " + (dni or "Sin registrar") + "     Edad: " + age_text),
+    story.extend([p("Paciente: " + name), p("DNI: " + (dni or ("________________" if document.document_type == "medications" else "Sin registrar")) + "     Edad: " + age_text),
                   p("Fecha de atención: " + day.strftime("%d/%m/%Y")), Spacer(1, 5 * mm)])
 
     if document.document_type == "medications":
-        section("Diagnóstico", payload.get("diagnosis"))
+        story.append(p("Receta N.º: " + document.document_number, "ClinicalSmall"))
+        story.extend([p("Diagnóstico", "ClinicalHeading"), p(payload.get("diagnosis"))])
+        if not payload.get("diagnosis"):
+            story.append(Spacer(1, 6 * mm))
         medications = payload.get("medications", [payload] if payload.get("medication") else [])
-        rows = [["Medicamento / presentación", "Dosis, frecuencia y duración", "Indicaciones / vía"]]
+        rows = [["Medicamento / presentación", "Concentración", "Dosis", "Frecuencia", "Duración", "Vía / indicaciones"]]
         for item in medications:
-            medication = item.get("generic_name") or item.get("medication", "")
-            brand = item.get("brand", "")
+            medication, strength = medication_identity(item)
             rows.append([
-                "\n".join(filter(None, [medication, brand, item.get("composition"), item.get("quantity"), item.get("presentation")])),
-                "\n".join(filter(None, [item.get("dose"), item.get("frequency"), item.get("duration")])),
-                "\n".join(filter(None, [item.get("instructions"), item.get("route")])),
+                medication, strength,
+                item.get("dose"), item.get("frequency"), item.get("duration"),
+                "\n".join(filter(None, [item.get("route"), item.get("instructions")])),
             ])
         if medications:
-            story.append(table(rows, [57 * mm, 57 * mm, 56 * mm]))
-        section("Indicaciones generales", payload.get("instructions"))
-        section("Advertencias", payload.get("warnings"))
+            story.append(table(rows, [42 * mm, 26 * mm, 22 * mm, 25 * mm, 23 * mm, 32 * mm]))
+        else:
+            rows.extend([["", "", "", "", "", ""] for _ in range(3)])
+            story.append(table(rows, [42 * mm, 26 * mm, 22 * mm, 25 * mm, 23 * mm, 32 * mm]))
+        for title, key in (("Indicaciones generales", "instructions"), ("Advertencias / alergias", "warnings")):
+            story.extend([p(title, "ClinicalHeading"), p(payload.get(key))])
+            if not payload.get(key):
+                story.append(Spacer(1, 8 * mm))
     elif document.document_type == "optical":
         def optical_value(eye, field, legacy=None):
             value = payload.get(eye + "_" + field, payload.get(legacy, "") if legacy else "")
@@ -140,7 +173,13 @@ def build_pdf(document):
         section("Observaciones", payload.get("observations"))
 
     professional = payload.get("professional_name") or (document.created_by.get_full_name().strip() if document.created_by else "")
-    story.append(KeepTogether([Spacer(1, 14 * mm), p("________________________________"), p(professional or "Profesional tratante"), p("Firma del profesional", "ClinicalSmall")]))
+    signature = [Spacer(1, 8 * mm), p("________________________________"), p(professional or ""), p("Firma y sello del profesional", "ClinicalSmall")]
+    if document.document_type == "medications":
+        signature_table = Table([[signature]], colWidths=[170 * mm])
+        signature_table.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 26 * mm)]))
+        story.append(TopPadder(signature_table))
+    else:
+        story.append(KeepTogether([Spacer(1, 14 * mm), p("________________________________"), p(professional or "Profesional tratante"), p("Firma del profesional", "ClinicalSmall")]))
 
     def footer(canvas, doc):
         canvas.saveState()

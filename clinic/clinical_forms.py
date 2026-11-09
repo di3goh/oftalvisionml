@@ -29,9 +29,9 @@ class MedicationForm(forms.Form):
     composition = forms.CharField(label="Composición", max_length=500, required=False)
     quantity = forms.CharField(label="Cantidad", max_length=120, required=False)
     presentation = forms.CharField(label="Presentación / descripción", max_length=240, required=False, widget=forms.TextInput(attrs={"data-medication-presentation": ""}))
-    dose = forms.CharField(label="Dosis", max_length=160)
-    frequency = forms.CharField(label="Frecuencia", max_length=160)
-    duration = forms.CharField(label="Duración", max_length=160)
+    dose = forms.CharField(label="Dosis", max_length=160, required=False)
+    frequency = forms.CharField(label="Frecuencia", max_length=160, required=False)
+    duration = forms.CharField(label="Duración", max_length=160, required=False)
     route = forms.CharField(label="Vía de administración", max_length=80, required=False, widget=forms.TextInput(attrs={"placeholder": "Ej. oftálmica, oral, tópica…"}))
     instructions = forms.CharField(label="Indicaciones", max_length=1000, required=False, widget=forms.Textarea(attrs={"rows": 2}))
 

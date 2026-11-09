@@ -1,4 +1,5 @@
 from django.contrib import admin
+from clinic.notifications import print_notifications
 from django.contrib.auth import views as auth_views
 from django.urls import path
 from clinic import views
@@ -28,6 +29,7 @@ urlpatterns = [
     path("documentos-clinicos/<int:pk>/pdf/", views.clinical_document_download, name="clinical_document_download"),
     path("documentos-clinicos/<int:pk>/enviar-a-impresiones/", views.clinical_document_send_to_print, name="clinical_document_send_to_print"),
     path("citas/<int:pk>/reintentar-recordatorio/", views.reminder_retry, name="reminder_retry"),
+    path("notificaciones/impresiones/", print_notifications, name="print_notifications"),
     path("impresiones/", views.print_queue, name="print_queue"),
     path("impresiones/nueva/", views.print_job_new, name="print_job_new"),
     path("impresiones/<int:pk>/archivo/", views.print_job_download, name="print_job_download"),
@@ -39,7 +41,7 @@ urlpatterns = [
     path("predicciones/entrenar/", views.train_from_history, name="train_from_history"),
     path("predicciones/descargar/", views.predictions_download, name="predictions_download"),
     path("whatsapp/", views.whatsapp_connection, name="whatsapp_connection"),
-    path("whatsapp/webhook/", views.whatsapp_webhook, name="whatsapp_webhook"),
+    path("whatsapp/webhook/", views.whatsapp_reminders_only, name="whatsapp_webhook"),
     path("soporte/acceso/", views.technical_access, name="technical_access"),
     path("soporte/clave/", views.technical_password, name="technical_password"),
     path("soporte/", views.technical_dashboard, name="technical_dashboard"),

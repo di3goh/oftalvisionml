@@ -54,7 +54,8 @@ Hay tres caminos distintos:
 
 Entrenar requiere ≥50 citas y ≥10 de cada clase. Para datos reales se separa cronológicamente el último 25 % como prueba; se exige que ambos periodos contengan ambas clases. Los metadatos registran AUC, puntuación Brier, tasa base, tamaño y fuente. Antes de usar probabilidades operativamente, validar con datos recientes y revisar calibración, sesgos y deriva; no se usa para negar atención.
 
-La carga para predecir acepta `.csv`, `.xlsx` y `.pdf` con tabla de texto; columnas: `nombre, fecha_cita, fecha_reserva, faltas_previas, visitas_previas`. Máximo 5 MB, 200 filas y 10 páginas PDF. Los PDF escaneados necesitan OCR previo. Cada fila inválida produce error visible; la carga no crea pacientes ni citas. Los resultados pueden descargarse como CSV y se guardan temporalmente en la sesión para esa descarga; no se conserva el archivo original.
+La carga para predecir acepta `.csv`, `.xlsx` y `.pdf` con tabla de texto; columnas: 
+ombre, fecha_cita, fecha_reserva, faltas_previas, visitas_previas`. Máximo 5 MB, 200 filas y 10 páginas PDF. Los PDF escaneados necesitan OCR previo. Cada fila inválida produce error visible; la carga no crea pacientes ni citas. Los resultados pueden descargarse como CSV y se guardan temporalmente en la sesión para esa descarga; no se conserva el archivo original.
 
 ## Impresiones, ingresos y auditoría
 
@@ -117,3 +118,19 @@ Desde Resumen, el paciente abre su historia cuando el usuario tiene permisos cl�
 Guardar una atención de tipo visita vinculada a una cita programada cambia esa cita a Atendida en la misma transacción y registra el cambio en la auditoría. Una aclaración no cambia el estado de la cita. Un formulario inválido no registra atención ni cambia el estado. Se mantienen las restricciones de paciente, fecha y estado de la cita y los permisos clínicos existentes. No se modifican registros anteriores en bloque.
 
 El profesional tratante se selecciona desde el catálogo vigente: **Dr. Anibal Olivera** o **Dra. Rayzza Yesenia Oliveros Chavez**. La atención y todos los tipos de documento clínico muestran el mismo selector. Los nombres históricos fuera del catálogo se aceptan para conservar documentos antiguos, pero no se agregan como opciones nuevas.
+
+## Registro rápido (noviembre de 2026)
+Motivo de consulta obligatorio; evolución, hallazgos y dosis/frecuencia/duración opcionales. Se conserva identificación del medicamento y validación de valores ingresados. Migración 0018 añade 308 categorías/subcategorías H00–H59 del catálogo oficial MINSA sin sustituir registros existentes ni instantáneas.
+
+Paracetamol: opciones independientes de 500 mg (0,5 g) y 1 g; no se infiere pauta de administraci?n. Las recetas hist?ricas conservan sus instant?neas.
+
+## Controles y citas simultaneas (noviembre 2026)
+La agenda manual permite varias citas programadas a la misma hora, sin limite fijo de cupos. Migracion 0019 retira la unicidad por hora; conserva citas y recordatorios independientes. El bot conserva su politica de ofrecer horas libres. Registrar control abre una nueva visita en la misma historia, con signos/sintomas, medida libre por ojo, biomicroscopia, tonometria opcional, diagnostico y tratamiento. No exige repetir motivo: si se omite guarda Control / siguiente atencion. Consulta completa conserva motivo obligatorio. Antecedentes se consultan sin repetirlos y cada control conserva su instantanea. No se infieren mediciones ni se copia tratamiento automaticamente.
+
+En control, el ultimo registro con diagnosticos CIE-10 se muestra con su fecha como referencia, aunque existan controles posteriores sin diagnostico. No se copia ni se exige seleccionarlo otra vez. Anadir o actualizar diagnostico es una seccion opcional plegada, que se abre si hay datos o errores para conservar la edicion. Lo registrado se guarda solo en el nuevo control y conserva las entradas previas.
+
+
+La campana de cabecera muestra documentos pendientes o con error de impresión, ocho más recientes con fecha/hora de incorporación, piso y estado. El contador incluye todos los pendientes y errores. Enlace a cola filtrada por piso/estado; se actualiza al abrir, al recuperar visibilidad y cada 60 segundos. Desaparecen al procesarse; no representa una bandeja de leídos ni confirma impresión física.
+
+Facturación permite elegir un mes en español y su año, o Todos los períodos. El total corresponde al filtro aplicado; Ver todos restablece el listado. Los enlaces anteriores month=AAAA-MM se conservan. El pago se elige entre cuatro radios nativos con apariencia de botones y sin selección automática. El buscador de pacientes mantiene sus resultados al cambiar de control para evitar saltos de posición; se cierran al elegir o con Escape.
+`n## WhatsApp: solo recordatorios (noviembre de 2026)`nEl asistente conversacional y su activación están deshabilitados. El webhook entrante responde sin procesar mensajes ni crear citas. La pantalla permite conectar el teléfono y explica el consentimiento. Los recordatorios conservan la ventana, reclamo y estados existentes; se comprueba nuevamente la autorización antes del envío. Esta sección prevalece sobre las descripciones anteriores del bot.

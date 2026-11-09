@@ -63,7 +63,9 @@
       }
       if (event.key === 'Enter' && event.target === search && !results.hidden) { event.preventDefault(); results.querySelector('button')?.focus(); }
     });
-    container.addEventListener('focusout', event => { if (!container.contains(event.relatedTarget)) results.hidden = true; });
+    // Keep the inline results stable while moving to another form control.
+    // Collapsing on mousedown shifts that control before mouseup and loses clicks.
+    // Choosing a patient or Escape closes the results explicitly.
     select.addEventListener('invalid', event => { event.preventDefault(); search.focus(); });
     container.append(search, clear, status, results);
     select.hidden = true; select.required = false;

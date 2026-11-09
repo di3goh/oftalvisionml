@@ -5,6 +5,7 @@ from io import BytesIO
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
+from unittest import skip
 import requests
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -202,6 +203,56 @@ class ClinicFlowTests(TestCase):
         response = self.client.get(reverse("patients"), {"q": "luis PALOMINO"})
         self.assertEqual(list(response.context["patients"]), [selected])
 
+    def test_patient_pagination_preserves_search(self):
+        self.client.force_login(self.user)
+        Patient.objects.bulk_create([Patient(full_name=f"Paciente prueba {i:03}") for i in range(105)])
+        first = self.client.get(reverse("patients"), {"q": "Paciente prueba"})
+        second = self.client.get(reverse("patients"), {"q": "Paciente prueba", "page": 2})
+        self.assertEqual(len(first.context["patients"]), 100)
+        self.assertEqual(len(second.context["patients"]), 5)
+        self.assertContains(first, "page=2")
+        self.assertContains(second, "Página 2 de 2")
+        self.assertContains(second, "q=Paciente+prueba")
+
+    def test_appointment_pagination_preserves_filters(self):
+        self.client.force_login(self.user)
+        patient = Patient.objects.create(full_name="Paciente prueba")
+        Appointment.objects.bulk_create([Appointment(patient=patient, starts_at=timezone.now(), status=Appointment.ATTENDED) for _ in range(105)])
+        first = self.client.get(reverse("appointments"), {"q": "Paciente", "status": "attended"})
+        second = self.client.get(reverse("appointments"), {"q": "Paciente", "status": "attended", "page": 2})
+        self.assertEqual(len(first.context['appointments']), 100)
+        self.assertEqual(len(second.context['appointments']), 5)
+        self.assertContains(first, 'page=2')
+        self.assertContains(second, 'status=attended')
+        self.assertContains(second, 'Página 2 de 2')
+
+    def test_appointment_date_range_includes_endpoints_and_status(self):
+        self.client.force_login(self.user)
+        patient = Patient.objects.create(full_name="Paciente ejemplo")
+        base = timezone.localdate() - timedelta(days=10)
+        entries = []
+        for offset in range(4):
+            moment = timezone.now() - timedelta(days=10-offset)
+            entries.append(Appointment.objects.create(patient=patient, starts_at=moment, status=Appointment.ATTENDED if offset != 2 else Appointment.MISSED))
+        response = self.client.get(reverse('appointments'), {'date_from': base.isoformat(), 'date_to': (base+timedelta(days=2)).isoformat(), 'status': 'attended'})
+        self.assertEqual(set(response.context['appointments']), set(entries[:2]))
+        invalid = self.client.get(reverse('appointments'), {'date_from': (base+timedelta(days=2)).isoformat(), 'date_to': base.isoformat()})
+        self.assertEqual(invalid.context['result_count'], 0)
+        self.assertContains(invalid, 'La fecha inicial no puede ser posterior')
+
+    def test_prediction_period_filters_and_pagination(self):
+        self.client.force_login(self.user)
+        patient = Patient.objects.create(full_name='Paciente ejemplo')
+        past = Appointment.objects.create(patient=patient, starts_at=timezone.now()-timedelta(days=2), status=Appointment.ATTENDED, risk_probability=.4, risk_level='Medio', risk_source='retrospectivo')
+        upcoming = Appointment.objects.create(patient=patient, starts_at=timezone.now()+timedelta(days=2), status=Appointment.SCHEDULED, risk_probability=.3, risk_level='Medio', risk_source='modelo_inasistencia')
+        all_results = self.client.get(reverse('predictions'))
+        self.assertEqual(set(all_results.context['recent_predictions']), {past, upcoming})
+        future = self.client.get(reverse('predictions'), {'period': 'upcoming'})
+        self.assertEqual(list(future.context['recent_predictions']), [upcoming])
+        today = self.client.get(reverse('predictions'), {'period': 'today'})
+        self.assertEqual(len(today.context['recent_predictions']), 0)
+        self.assertContains(today, 'No hay estimaciones para este filtro')
+
 class MachineLearningIntegrationTests(TestCase):
     class ExampleModel:
         classes_ = [0, 1]
@@ -241,7 +292,17 @@ class MachineLearningIntegrationTests(TestCase):
         appointment = Appointment.objects.create(patient=patient, starts_at=timezone.now() + timedelta(days=2))
         self.assertIsNone(ml.appointment_prediction(appointment))
 
+    def test_imported_history_combines_with_later_appointments(self):
+        patient = Patient.objects.create(full_name="Paciente Ejemplo", age=42, district="Lince", registered_sex=Patient.FEMALE)
+        anchor = Appointment.objects.create(patient=patient, starts_at=timezone.now()-timedelta(days=10), status=Appointment.MISSED, imported_prior_appointments=3, imported_prior_missed=1)
+        later = Appointment.objects.create(patient=patient, starts_at=timezone.now()+timedelta(days=1))
+        self.assertEqual(ml.appointment_features(anchor)['citas_previas'], 3)
+        values = ml.appointment_features(later)
+        self.assertEqual(values['citas_previas'], 4)
+        self.assertEqual(values['inasistencias_previas'], 2)
 
+
+@skip("El asistente conversacional está desactivado; solo se envían recordatorios.")
 class WhatsAppBookingBotTests(TestCase):
     def setUp(self):
         self.token = "a" * 40
@@ -448,9 +509,8 @@ class WhatsAppBookingBotTests(TestCase):
         self.webhook("no")
         self.webhook("confirmar")
         self.assertEqual(Appointment.objects.count(), 2)
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                Appointment.objects.create(patient=patient, starts_at=starts)
+        Appointment.objects.create(patient=patient, starts_at=starts)
+        self.assertEqual(Appointment.objects.filter(starts_at=starts).count(), 2)
 
     def test_duplicate_event_is_processed_and_answered_once(self):
         import json
@@ -577,6 +637,35 @@ class WhatsAppBookingBotTests(TestCase):
         response = self.client.post(reverse("whatsapp_connection"), {"action": "activate_bot"})
         self.assertEqual(response.status_code, 200)
         configure.assert_called_once_with()
+
+class WhatsAppRemindersOnlyTests(TestCase):
+    @patch('clinic.views.send_text')
+    def test_incoming_message_is_ignored(self, send):
+        response = self.client.post(reverse('whatsapp_webhook'), data='{}', content_type='application/json')
+        self.assertEqual(response.status_code, 204)
+        send.assert_not_called()
+        self.assertEqual(Patient.objects.count(), 0)
+        self.assertEqual(Appointment.objects.count(), 0)
+
+    @patch('clinic.views.configure_webhook')
+    @patch('clinic.views.connection', return_value='open')
+    def test_bot_cannot_be_reactivated(self, connected, configure):
+        user = get_user_model().objects.create_user('staff', password='StrongTestPass486!', is_staff=True)
+        self.client.force_login(user)
+        self.assertContains(self.client.get(reverse('whatsapp_connection')), 'asistente conversacional está desactivado')
+        self.assertEqual(self.client.post(reverse('whatsapp_connection'), {'action': 'activate_bot'}).status_code, 403)
+        configure.assert_not_called()
+
+    @patch('clinic.whatsapp.requests.post')
+    def test_revoked_consent_is_checked_again_before_sending(self, post):
+        patient = Patient.objects.create(full_name='Paciente prueba', phone='+51987654321', whatsapp_opt_in=True)
+        appointment = Appointment.objects.create(patient=patient, starts_at=timezone.now()+timedelta(hours=2))
+        Patient.objects.filter(pk=patient.pk).update(whatsapp_opt_in=False)
+        with patch.dict('os.environ', {'EVOLUTION_API_KEY': 'test-key'}):
+            from clinic.whatsapp import WhatsAppConfigurationError
+            with self.assertRaises(WhatsAppConfigurationError):
+                send_reminder(appointment)
+        post.assert_not_called()
 
 class AdministrationModulesTests(TestCase):
     def setUp(self):
@@ -741,6 +830,17 @@ class MedicalHistoryFlowTests(TestCase):
         data.update(overrides)
         return data
 
+    def test_history_directory_displays_imported_appointment_date_only_for_imported_patients(self):
+        self.appointment.imported_prior_appointments = 0
+        self.appointment.imported_prior_missed = 0
+        self.appointment.save(update_fields=['imported_prior_appointments', 'imported_prior_missed'])
+        self.client.force_login(self.clinician)
+        response = self.client.get(reverse('clinical_histories'))
+        records = {patient.pk: patient for patient in response.context['patients']}
+        self.assertEqual(timezone.localtime(records[self.patient.pk].imported_appointment_date).date(), self.past.date())
+        self.assertIsNone(records[self.other.pk].imported_appointment_date)
+        self.assertNotContains(response, 'Cita histórica')
+
     def test_clinical_pages_require_explicit_permissions_and_hide_links(self):
         urls = [reverse("clinical_histories"),
                 reverse("patient_history", args=[self.patient.pk]),
@@ -753,7 +853,7 @@ class MedicalHistoryFlowTests(TestCase):
         for url in urls:
             self.assertEqual(self.client.get(url).status_code, 403)
             self.assertEqual(self.client.post(url, {}).status_code, 403)
-        self.assertNotContains(self.client.get(reverse("patients")), "Historia clínica →")
+        self.assertNotContains(self.client.get(reverse("patients")), ">Historia clínica</a>")
         self.assertNotContains(self.client.get(reverse("appointments")), "Historia →")
         self.assertEqual(self.client.get(reverse("patient_edit", args=[self.patient.pk])).status_code, 200)
 
@@ -786,7 +886,7 @@ class MedicalHistoryFlowTests(TestCase):
         self.assertContains(page, "Consulta anterior registrada después")
         self.assertContains(page, "Citas del paciente")
         self.assertEqual(page["Cache-Control"], "max-age=0, no-cache, no-store, must-revalidate, private")
-        self.assertContains(self.client.get(reverse("patients")), "Historia clínica →")
+        self.assertContains(self.client.get(reverse("patients")), ">Historia clínica</a>")
 
     def test_clinical_entry_rejects_other_patient_future_and_cancelled_appointments(self):
         self.client.force_login(self.clinician)

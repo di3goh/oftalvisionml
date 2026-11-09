@@ -24,7 +24,7 @@ Las notas nuevas guardan Markdown, no HTML. El servidor escapa el HTML escrito a
 
 Minimiza datos personales: el modelo solo procesa calendario e historial administrativo. No uses diagnósticos, notas clínicas, edad o sexo sin una justificación, revisión de privacidad y validación explícita. Los archivos de predicción se leen en memoria, no se guardan como uploads ni crean fichas automáticamente; las filas de resultados sí quedan temporalmente en la sesión para descarga CSV. Si el volumen de datos cambia, revisa tamaño de sesión y retención.
 
-Un `joblib`/pickle puede ejecutar código al cargar: solo se carga el archivo producido y guardado localmente por el propio proyecto. Nunca aceptes un modelo serializado desde una carga de usuario o fuente no confiable. Los porcentajes no son diagnósticos ni decisiones clínicas; la fuente `demo_sintetico` debe permanecer visible hasta entrenar/validar con historial real. No ocultes límites del modelo ni conviertas señales correlacionales en explicaciones causales.
+  Un `joblib`/pickle puede ejecutar código al cargar: solo se carga el archivo producido y guardado localmente por el propio proyecto. Nunca aceptes un modelo serializado desde una carga de usuario o fuente no confiable. Los porcentajes no son diagnósticos ni decisiones clínicas. Las métricas mostradas en Predicciones son resultados reportados del archivo local, no validación clínica. No ocultes límites del modelo ni conviertas señales correlacionales en explicaciones causales.
 
 ## Integración WhatsApp
 
@@ -56,3 +56,7 @@ JSON de anotaciones: máximo 200 marcas, 2000 puntos por marca, colores predefin
 Documentos: validar formulario/formset antes de guardar. Receta de una atención usa su tratamiento persistido aunque el navegador envíe otro. Borrador debe pertenecer a la misma atención/cita y conservar su tipo. PDF nuevo congela nombre/DNI/edad y excluye teléfono. UUID evita colisiones de número. Las migraciones no reescriben PDF antiguos. DNI duplicado se rechaza en nuevas fichas; no se fusionan ni eliminan duplicados antiguos.
 
 El catálogo `ClinicalService` solo conserva nombres clínicos compartidos por la clínica. Al generar una orden, `ClinicalDocument.payload` congela nombre y alcance del estudio para auditar qué se indicó. El listado `referral` se identifica como solicitar/derivar y no afirma que la clínica lo realice. Los nuevos campos de medicamentos no rellenan datos clínicos automáticamente; requieren entrada del personal desde una fuente autorizada.
+
+
+La API GET /notificaciones/impresiones/ exige sesión y view_printjob; aplica no-store. Devuelve solo título, fecha/hora, piso, estado y enlace a cola, sin archivo ni datos adicionales del paciente. El cliente inserta texto mediante textContent y no guarda notificaciones en almacenamiento local. La campana solo aparece a usuarios con permiso.
+`n## WhatsApp: solo recordatorios (noviembre de 2026)`nEl webhook entrante no procesa contenido ni responde conversaciones; la interfaz rechaza reactivar el asistente. La autorización y el teléfono se vuelven a consultar antes de enviar cada recordatorio. Evolution puede aceptar un envío sin confirmar su entrega. Esta sección prevalece sobre la descripción anterior del asistente.

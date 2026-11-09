@@ -1,0 +1,90 @@
+[
+  {
+    "number": 1,
+    "path": "clinic/models.py",
+    "symbol": "Patient.clean",
+    "start": 33,
+    "end": 45,
+    "title": "Validación de la identidad y edad del paciente",
+    "stories": "HU02",
+    "image": "figura_01.png",
+    "sha256": "84bb7d5cd007cb52154ee786f0027dc2bbeb8ed417110ec8c0c8a80b697b66b5"
+  },
+  {
+    "number": 2,
+    "path": "clinic/models.py",
+    "symbol": "Appointment.Meta",
+    "start": 89,
+    "end": 92,
+    "title": "Restricción de una cita programada por horario",
+    "stories": "HU03",
+    "image": "figura_02.png",
+    "sha256": "84bb7d5cd007cb52154ee786f0027dc2bbeb8ed417110ec8c0c8a80b697b66b5"
+  },
+  {
+    "number": 3,
+    "path": "clinic/clinical_workflow.py",
+    "symbol": "save_entry",
+    "start": 32,
+    "end": 57,
+    "title": "Guardado transaccional de una atención clínica",
+    "stories": "HU05 HU06",
+    "image": "figura_03.png",
+    "sha256": "8d1f83cb34d58618c6a50b42d91ef5bfd34b13e01f5c269343cf653035fec324"
+  },
+  {
+    "number": 4,
+    "path": "clinic/ml.py",
+    "symbol": "predict",
+    "start": 106,
+    "end": 131,
+    "title": "Predicción administrativa con el artefacto local",
+    "stories": "HU09",
+    "image": "figura_04.png",
+    "sha256": "ab4a288490123573799649de06715d8bdb37206fbf97f3f1cc33a91a1421a4df"
+  },
+  {
+    "number": 5,
+    "path": "clinic/reminders.py",
+    "symbol": "reminder_display",
+    "start": 17,
+    "end": 48,
+    "title": "Estados visibles de los recordatorios",
+    "stories": "HU11",
+    "image": "figura_05.png",
+    "sha256": "94dd35a901229178ccb5b02cc4eca091822ca11165ed06ae4eb170c326eae12f"
+  },
+  {
+    "number": 6,
+    "path": "clinic/booking_bot.py",
+    "symbol": "process_message",
+    "start": 204,
+    "end": 219,
+    "title": "Procesamiento de mensajes y control de duplicados",
+    "stories": "HU12",
+    "image": "figura_06.png",
+    "sha256": "58256c1bee3ffbb7f551c5f97eb6873c64a582e89e3b6f590067e0b77314c660"
+  },
+  {
+    "number": 7,
+    "path": "clinic/technical_access.py",
+    "symbol": "technical_access_required",
+    "start": 58,
+    "end": 74,
+    "title": "Control adicional del acceso técnico",
+    "stories": "HU16",
+    "image": "figura_07.png",
+    "sha256": "3d1187d4fef09f1ebf2af01c8b63a8567abc858ecc3aa224071e2a9a32711200"
+  },
+  {
+    "number": 8,
+    "path": "clinic/test_agenda_ux.py",
+    "symbol": "AgendaExperienceTests.test_slot_taken_after_validation_shows_error_without_duplicate",
+    "start": 63,
+    "end": 77,
+    "title": "Prueba de un horario ocupado después de validar",
+    "stories": "HU03 HU17",
+    "image": "figura_08.png",
+    "sha256": "361d6fc854d382821e586008c004219647b45309c4b16b641dc148ef8b1d4cc9"
+  }
+]

@@ -43,6 +43,7 @@ def send_reminder(appointment):
     instance = os.environ.get("EVOLUTION_INSTANCE", "oftalvista")
     if not key or not instance:
         raise WhatsAppConfigurationError("Falta configurar Evolution API.")
+    appointment.patient.refresh_from_db(fields=["whatsapp_opt_in", "phone", "full_name"])
     if not appointment.patient.whatsapp_opt_in or not appointment.patient.phone:
         raise WhatsAppConfigurationError("El paciente no autorizó recordatorios o no tiene teléfono.")
     local_date = timezone.localtime(appointment.starts_at).strftime("%d/%m/%Y a las %H:%M")

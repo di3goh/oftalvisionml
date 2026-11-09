@@ -2,7 +2,7 @@
 {% block title %}Diagnóstico de WhatsApp{% endblock %}
 {% block breadcrumb %}Diagnóstico técnico{% endblock %}
 {% block content %}
-<div class="page-head"><div><span class="eyebrow green">SOPORTE · SOLO PERSONAL TÉCNICO</span><h1>Incidencias de WhatsApp</h1><p>Explica qué recibió el webhook y por qué el bot respondió, ignoró o falló. No almacena el texto de los chats.</p></div><div class="technical-head-actions">{% if user.is_superuser %}<a class="button secondary" href="{% url 'technical_password' %}">Cambiar contraseña</a>{% endif %}<form method="post" action="{% url 'technical_lock' %}">{% csrf_token %}<button class="button secondary" type="submit">Bloquear panel</button></form></div></div>
+<div class="page-head"><div><h1>Incidencias de WhatsApp</h1><p>Explica qué recibió el webhook y por qué el bot respondió, ignoró o falló. No almacena el texto de los chats.</p></div><div class="technical-head-actions">{% if user.is_superuser %}<a class="button secondary" href="{% url 'technical_password' %}">Cambiar contraseña</a>{% endif %}<form method="post" action="{% url 'technical_lock' %}">{% csrf_token %}<button class="button secondary" type="submit">Bloquear panel</button></form></div></div>
 
 <section class="technical-status-grid" aria-label="Estado técnico de las últimas 24 horas">
   <div class="technical-status-card"><small>Respuestas aceptadas</small><strong>{{ accepted_24h }}</strong><span>Evolution las aceptó; no equivale a entrega.</span></div>

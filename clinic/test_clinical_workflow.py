@@ -13,13 +13,23 @@ from django.db.migrations.executor import MigrationExecutor
 from django.urls import reverse
 from django.utils import timezone
 from .clinical_forms import AnnotationForm, ClinicalDocumentForm
-from .clinical_documents import build_pdf
+from .clinical_documents import build_pdf, medication_identity
 from .forms import PatientForm, MedicalHistoryForm
 from .models import (Patient, Appointment, MedicalHistory, ClinicalEntry, ClinicalDocument,
                      Diagnosis, EntryDiagnosis, Medication, EntryMedication, ClinicalService, ClinicalImage, ImageAnnotation)
 
 
 class StructuredClinicalWorkflowTests(TestCase):
+    def test_prescription_separates_strength_without_changing_dose_or_compounds(self):
+        item = {"composition": "PARACETAMOL 500 MG", "presentation": "TABLETA", "dose": "2 tabletas"}
+        name, strength = medication_identity(item)
+        self.assertEqual(name, "PARACETAMOL\nTABLETA")
+        self.assertEqual(strength, "500 MG")
+        self.assertEqual(item["dose"], "2 tabletas")
+        self.assertEqual(medication_identity({"composition": "COMPONENTE 0.4 %", "presentation": "GOTA"}), ("COMPONENTE\nGOTA", "0.4 %"))
+        compound = "TOBRAMICINA 0.3% + DEXAMETASONA 0.1%"
+        self.assertEqual(medication_identity({"composition": compound}), (compound, ""))
+
     def setUp(self):
         self.storage = tempfile.TemporaryDirectory()
         self.override = override_settings(MEDIA_ROOT=self.storage.name)
@@ -219,7 +229,7 @@ class StructuredClinicalWorkflowTests(TestCase):
         history.allergies = "Alergia nueva"
         history.save()
         page = self.client.get(reverse("clinical_entry_new", args=[self.patient.pk]))
-        self.assertContains(page, "ÚLTIMA CONSULTA REGISTRADA")
+        self.assertContains(page, "Consulta anterior")
         self.assertContains(page, "Observación de prueba")
         self.assertContains(page, "H52.1")
         self.assertContains(page, "Medicamento ficticio")
@@ -236,13 +246,41 @@ class StructuredClinicalWorkflowTests(TestCase):
         self.assertEqual(Medication.objects.count(), 1)
         self.assertEqual(EntryMedication.objects.count(), 2)
 
-    def test_incomplete_medication_or_invalid_tonometry_cannot_partially_save_visit(self):
+    def test_control_saves_without_reason_and_keeps_history(self):
         url = reverse("clinical_entry_new", args=[self.patient.pk])
-        response = self.client.post(url, self.entry_data(**{"medications-0-dose": ""}))
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(ClinicalEntry.objects.count(), 0)
-        response = self.client.post(url, self.entry_data(tonometry_right="-1"))
+        response = self.client.get(url + "?mode=control")
+        self.assertTrue(response.context["form"].is_control)
+        response = self.client.post(url, self.entry_data(visit_mode="control", reason="", illness_duration="", symptoms="", observations="OD 20/20; OI 20/25", tonometry_right="", tonometry_left=""))
+        self.assertEqual(response.status_code, 302)
+        entry = ClinicalEntry.objects.get()
+        self.assertTrue(entry.reason.startswith("Control"))
+        self.assertEqual(entry.observations, "OD 20/20; OI 20/25")
+        self.assertIsNone(entry.tonometry_right)
+
+    def test_control_references_last_diagnosis_without_copying_it(self):
+        previous = ClinicalEntry.objects.create(patient=self.patient, reason="Consulta", occurred_at=self.past)
+        EntryDiagnosis.objects.create(entry=previous, code="H52.1", name="Miopía", category="refraction")
+        ClinicalEntry.objects.create(patient=self.patient, reason="Control", occurred_at=self.past + timedelta(days=1))
+        url = reverse("clinical_entry_new", args=[self.patient.pk])
+        response = self.client.get(url + "?mode=control")
+        self.assertEqual(response.context["previous_diagnosis_entry"], previous)
+        self.assertContains(response, "H52.1")
+        self.assertContains(response, "Añadir o actualizar diagnóstico")
+        response = self.client.post(url, self.entry_data(visit_mode="control", reason="", diagnoses=[]))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(EntryDiagnosis.objects.count(), 1)
+
+    def test_medication_instructions_are_optional(self):
+        response = self.client.post(reverse("clinical_entry_new", args=[self.patient.pk]),
+            self.entry_data(**{"medications-0-dose": "", "medications-0-frequency": "", "medications-0-duration": ""}))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(ClinicalEntry.objects.count(), 1)
+        self.assertEqual(EntryMedication.objects.get().dose, "")
+
+    def test_invalid_tonometry_cannot_partially_save_visit(self):
+        response = self.client.post(reverse("clinical_entry_new", args=[self.patient.pk]), self.entry_data(tonometry_right="-1"))
         self.assertIn("tonometry_right", response.context["form"].errors)
+        self.assertEqual(ClinicalEntry.objects.count(), 0)
         self.assertEqual(EntryDiagnosis.objects.count(), 0)
 
     def test_save_and_continue_uses_same_entry_for_images_and_documents(self):

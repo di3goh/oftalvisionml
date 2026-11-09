@@ -10,7 +10,7 @@ class MedicationCatalogTests(TestCase):
     def test_import_preserves_missing_data_and_is_repeatable(self):
         call_command("import_clinic_medications", stdout=StringIO())
         count = Medication.objects.count()
-        self.assertEqual(count, 30)
+        self.assertEqual(count, 31)
         call_command("import_clinic_medications", stdout=StringIO())
         self.assertEqual(Medication.objects.count(), count)
         vitamin = Medication.objects.get(brand="MACUVIT G")

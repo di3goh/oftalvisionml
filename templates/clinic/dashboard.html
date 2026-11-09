@@ -1,22 +1,23 @@
 {% extends 'clinic/base.html' %}
+{% block body_class %}design-preview dashboard-preview{% endblock %}
 {% block breadcrumb %}Resumen{% endblock %}
 {% block content %}
 <div class="page-head dashboard-heading">
-  <div><span class="eyebrow green">VISTA GENERAL DEL CONSULTORIO</span><h1>Buen día, {{ user.first_name|default:user.username }}</h1><p>Tu agenda y lo más importante de hoy, en un solo lugar.</p></div>
-  <a href="{% url 'appointment_new' %}?day={{ selected_day|date:'Y-m-d' }}" class="button primary"><svg class="h-4 w-4"><use href="#icon-plus"/></svg> Nueva cita</a>
+  <div><span class="eyebrow green">{% now "l, d \d\e F" as current_day_label %}{{ current_day_label|capfirst }}</span><h1>Buen día</h1><p>Todo listo para acompañarte en tu jornada.</p></div>
+  <a href="{% url 'appointment_new' %}?day={{ selected_day|date:'Y-m-d' }}" class="button primary dashboard-new-appointment"><span class="new-appointment-icon" aria-hidden="true"><svg><use href="#icon-plus"/></svg></span> Nueva cita</a>
 </div>
 
 <div class="stats">
-  <a class="stat-card" href="{% url 'patients' %}"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-users"/></svg></span><span class="stat-label">Pacientes registrados</span></div><strong>{{ patient_count }}</strong><small>Personas en tu directorio</small></a>
   <a class="stat-card" href="{% url 'appointments' %}?day={{ today|date:'Y-m-d' }}"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-calendar"/></svg></span><span class="stat-label">Citas para hoy</span></div><strong>{{ today_count }}</strong><small>Para hoy {{ today|date:'d \d\e F' }}</small></a>
-  <a class="stat-card" href="{% url 'appointments' %}?status=scheduled&amp;period=upcoming"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-users"/></svg></span><span class="stat-label">Próximos 7 días</span></div><strong>{{ upcoming_count }}</strong><small>Atenciones por realizar</small></a>
-  <a class="stat-card" href="{% url 'appointments' %}?status=missed&amp;period=month"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-users"/></svg></span><span class="stat-label">Inasistencias del mes</span></div><strong>{{ missed_rate }}<span class="stat-unit">%</span></strong><small>{{ missed_count }} cita{{ missed_count|pluralize }} no atendida{{ missed_count|pluralize }}</small></a>
+  <a class="stat-card" href="{% url 'patients' %}"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-users"/></svg></span><span class="stat-label">Pacientes registrados</span></div><strong>{{ patient_count }}</strong><small>Personas en tu directorio</small></a>
+  <a class="stat-card" href="{% url 'appointments' %}?status=scheduled&amp;period=upcoming"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-calendar"/></svg></span><span class="stat-label">Próximos 7 días</span></div><strong>{{ upcoming_count }}</strong><small>Atenciones por realizar</small></a>
+  <a class="stat-card" href="{% url 'appointments' %}?status=missed&amp;period=month"><div class="stat-top"><span class="stat-icon"><svg><use href="#icon-alert"/></svg></span><span class="stat-label">Inasistencias del mes</span></div><strong>{{ missed_rate }}<span class="stat-unit">%</span></strong><small>{{ missed_count }} cita{{ missed_count|pluralize }} no atendida{{ missed_count|pluralize }}</small></a>
 </div>
 
 
 <div class="dashboard-grid">
   <section class="panel agenda-panel">
-    <div class="panel-head agenda-head"><div><h2>Agenda de citas</h2><p>Selecciona un día para ver tus pacientes</p></div><a class="button secondary compact" href="{% url 'dashboard' %}">Hoy</a></div>
+    <div class="panel-head agenda-head"><div><h2>Agenda de citas</h2><p>Elige un día y continúa con la atención de tus pacientes.</p></div><a class="button secondary compact" href="{% url 'dashboard' %}">Hoy</a></div>
     <form method="get" class="agenda-date-jump"><label for="agenda-day">Ir a una fecha</label><input id="agenda-day" type="date" name="day" value="{{ selected_day|date:'Y-m-d' }}"><button class="button secondary compact">Ver agenda</button></form>
     <div class="week-navigation">
       <a class="week-arrow" href="{% url 'dashboard' %}?day={{ previous_week|date:'Y-m-d' }}" aria-label="Semana anterior"><svg><use href="#icon-chevron-left"/></svg></a>

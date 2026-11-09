@@ -3,19 +3,21 @@
 {% block breadcrumb %}Citas{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><span class="eyebrow green">AGENDA DEL CONSULTORIO</span><h1>Citas médicas</h1><p>Elige un día, abre la historia del paciente o inicia su atención.</p></div>
+  <div><h1>Citas médicas</h1><p>Elige un día, abre la historia del paciente o inicia su atención.</p></div>
   <a href="{% url 'appointment_new' %}{% if day %}?day={{ day|date:'Y-m-d' }}{% endif %}" class="button primary">＋ Nueva cita</a>
 </div>
 <div class="agenda-toolbar"><a class="button {% if day == today %}primary{% else %}secondary{% endif %}" href="{% url 'appointments' %}?day={{ today|date:'Y-m-d' }}">Citas de hoy</a><a class="button secondary" href="{% url 'appointments' %}?status=scheduled">Todas las programadas</a><span>{% if day %}{{ day|date:'l, d \d\e F'|capfirst }}{% elif period == 'upcoming' %}Próximos 7 días · por hora de cita{% elif period == 'month' %}Este mes · más recientes primero{% else %}Todas las fechas · más recientes primero{% endif %}</span></div>
 <section class="panel table-panel">
   <form class="filters appointment-filters" method="get">
     <div class="filter-field"><label for="appointment-search">Paciente</label><input id="appointment-search" type="search" name="q" value="{{ query }}" placeholder="Nombre, DNI o teléfono"></div>
-    <div class="filter-field"><label for="appointment-day">Día específico</label><input id="appointment-day" type="date" name="day" value="{{ day|date:'Y-m-d' }}" aria-describedby="agenda-filter-hint"></div>
+    <div class="filter-field"><label for="appointment-from">Desde</label><input id="appointment-from" type="date" name="date_from" value="{{ date_from }}" aria-describedby="agenda-filter-hint"></div><div class="filter-field"><label for="appointment-to">Hasta</label><input id="appointment-to" type="date" name="date_to" value="{{ date_to }}" aria-describedby="agenda-filter-hint"></div>
     <div class="filter-field"><label for="appointment-status">Estado</label><select id="appointment-status" name="status"><option value="">Todos los estados</option>{% for value,label in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
     <div class="filter-field"><label for="appointment-period">Periodo</label><select id="appointment-period" name="period"><option value="">Todas las fechas</option><option value="upcoming" {% if period == 'upcoming' %}selected{% endif %}>Próximos 7 días</option><option value="month" {% if period == 'month' %}selected{% endif %}>Este mes</option></select></div>
-    <button class="button secondary">Buscar</button>{% if query or day or status or period %}<a class="text-link" href="{% url 'appointments' %}">Limpiar filtros</a>{% endif %}
+    <button class="button secondary">Buscar</button>{% if query or day or date_from or date_to or status or period %}<a class="text-link" href="{% url 'appointments' %}">Limpiar filtros</a>{% endif %}
   </form>
-  <div class="list-summary"><span>{{ result_count }} cita{{ result_count|pluralize }}{% if result_count > 100 %} · Se muestran las primeras 100. Usa los filtros para encontrar otras.{% endif %}</span><span id="agenda-filter-hint">Al elegir un día específico, se ignora el periodo.</span></div>
+  {% if date_error %}<div class="message error" role="alert">{{ date_error }}</div>{% endif %}
+  <div class="list-summary"><span>{{ result_count }} cita{{ result_count|pluralize }}{% if result_count %} · Mostrando {{ page_obj.start_index }}–{{ page_obj.end_index }}.{% endif %}</span><span id="agenda-filter-hint">Las fechas Desde y Hasta incluyen ambos días y prevalecen sobre el periodo.</span></div>
+  {% include 'clinic/_pagination.html' %}
   <div class="table-scroll appointment-desktop"><table>
     <thead><tr><th>Paciente</th><th>Fecha y hora</th><th>Estado</th><th>Recordatorio</th><th>Acciones</th></tr></thead>
     <tbody>{% for item in appointments %}

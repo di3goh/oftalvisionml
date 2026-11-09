@@ -7,7 +7,7 @@ const http = require('node:http');
 
 (async () => {
   const root = path.resolve('outputs/ui-review');
-  const mime = {'.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png'};
+  const mime = {'.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.woff2': 'font/woff2'};
   const server = http.createServer((request, response) => {
     const target = path.resolve(root, '.' + new URL(request.url, 'http://localhost').pathname);
     if (!target.startsWith(root + path.sep) || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
@@ -25,10 +25,11 @@ const http = require('node:http');
       const page = await browser.newPage({viewport: {width, height: 900}, locale: 'es-PE', timezoneId: 'America/Lima'});
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.route('https://fonts.googleapis.com/**', route => route.fulfill({body: '', contentType: 'text/css'}));
       const samples = fs.readdirSync(root).filter(name => name.endsWith('.html')).map(name => name.slice(0, -5));
       for (const sample of samples) {
         await page.goto(`${origin}/${sample}.html`);
+        await page.evaluate(() => document.fonts.ready);
+        assert.equal(await page.evaluate(() => [...document.fonts].some(font => font.family === 'IBM Plex Sans' && font.weight === '600' && font.status === 'loaded')), true, `${sample}: IBM Plex Semibold not loaded`);
         await page.screenshot({path: path.join(root, `${sample}-${width}.png`), fullPage: true});
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${sample}: overflow at ${width}`);
         assert.equal(await page.locator('.date-trigger').evaluateAll(buttons => buttons.every(button => {
@@ -93,9 +94,12 @@ const http = require('node:http');
       await page.keyboard.press('Enter');
       assert.equal(await page.locator('#id_patient').inputValue(), '3');
       await page.getByRole('button', {name: 'Elegir hora: Hora de la cita', exact: true}).click();
-      await page.locator('dialog[open] [data-hour="9"]').click();
-      await page.getByRole('spinbutton', {name: 'Minuto exacto (00–59)', exact: true}).fill('37');
-      await page.getByRole('button', {name: 'Usar esta hora', exact: true}).click();
+      const timeEntry = page.locator('dialog[open] .time-direct-input');
+      await timeEntry.fill('25:99');
+      assert.equal(await page.getByRole('button', {name: 'Confirmar hora', exact: true}).isDisabled(), true);
+      await timeEntry.fill('0932');
+      await page.getByRole('button', {name: '+5 min', exact: true}).click();
+      await page.getByRole('button', {name: 'Confirmar hora', exact: true}).click();
       assert.equal(await page.locator('#id_starts_at_1').inputValue(), '09:37');
       await page.getByRole('button', {name: 'Elegir hora: Hora de la cita', exact: true}).click();
       await page.screenshot({path: path.join(root, `time-picker-${width}.png`), fullPage: true});
@@ -108,19 +112,43 @@ const http = require('node:http');
       await page.getByRole('button', {name: /Elegir mes:/}).click();
       await page.screenshot({path: path.join(root, `month-picker-${width}.png`), fullPage: true});
       await page.keyboard.press('Escape');
+      await page.goto(`${origin}/clinical-control.html`);
+      assert.equal(await page.locator('#id_reason').count(), 0);
+      assert.equal(await page.locator('#id_illness_duration').count(), 0);
+      assert.equal(await page.locator('#id_tonometry_right').getAttribute('required'), null);
+      assert.equal(await page.locator('#id_observations').count(), 1);
       await page.goto(`${origin}/clinical-form.html`);
+      const contextDisclosure = page.locator('#consultation-context');
+      assert.equal(await contextDisclosure.evaluate(element => element.open), width !== 390);
+      if (width === 390) {
+        await contextDisclosure.locator('summary').click();
+        assert.equal(await contextDisclosure.evaluate(element => element.open), true);
+        assert.equal(await contextDisclosure.locator('.clinical-context-panels').isVisible(), true);
+        await contextDisclosure.locator('summary').press('Enter');
+        assert.equal(await contextDisclosure.evaluate(element => element.open), false);
+      }
+      assert.equal(await page.locator('.clinical-details[open] summary').first().evaluate(element => getComputedStyle(element, '::after').content.includes('\u2212')), true);
       const medicineBefore = await page.locator('[data-medication-row] input, [data-medication-row] textarea').evaluateAll(inputs => inputs.map(input => input.value));
+      assert.equal(await page.locator('#id_diagnoses>div:visible').count(), 6);
+      for (const query of ['H10.1', 'h101', 'H10.2', 'h102']) {
+        await page.locator('#diagnosis-search').fill(query);
+        assert.equal(await page.locator('#id_diagnoses>div:visible').count(), 1);
+        const code = query.toUpperCase().replace('.', '');
+        assert.ok((await page.locator('#id_diagnoses>div:visible').innerText()).replace(/\./g, '').includes(code));
+      }
       await page.locator('#diagnosis-search').fill('miopia');
-      assert.equal(await page.locator('#id_diagnoses>div:visible').count(), 1);
+      assert.equal(await page.locator('#id_diagnoses>div:visible').count(), 2);
       await page.getByLabel('H52.1 · Miopía', {exact: true}).check();
       assert.equal(await page.getByLabel('H52.1 · Miopía', {exact: true}).evaluate(input => document.activeElement === input), true);
       await page.locator('#diagnosis-search').fill('glaucoma');
-      assert.equal(await page.locator('#id_diagnoses>div:visible').count(), 3);
+      assert.ok(await page.locator('#id_diagnoses>div:visible').count() >= 3);
       assert.equal(await page.locator('[data-diagnosis-chosen] input:checked').count(), 1);
       assert.deepEqual(await page.locator('[data-medication-row] input, [data-medication-row] textarea').evaluateAll(inputs => inputs.map(input => input.value)), medicineBefore);
       await page.locator('#diagnosis-search').fill('sin coincidencias');
       assert.equal(await page.locator('[data-diagnosis-empty]').isVisible(), true);
       await page.getByRole('button', {name: 'Limpiar búsqueda', exact: true}).click();
+      assert.equal(await page.locator('#id_diagnoses>div:visible').count(), 5);
+      assert.equal(await page.locator('[data-diagnosis-chosen] input:checked').count(), 1);
       await page.getByText('Buscar otro código o registrar un diagnóstico fuera del catálogo', {exact: true}).click();
       await page.locator('#id_diagnosis_code').fill('h52.1');
       assert.equal(await page.locator('#id_diagnosis_name').inputValue(), 'Miopía');

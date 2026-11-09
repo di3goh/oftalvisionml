@@ -1,5 +1,9 @@
 # Desarrollo, operación y verificación
 
+## Revision visual del tema claro (18 de octubre de 2026)
+
+Fuentes IBM Plex Sans locales con licencia OFL. Compilar Tailwind antes de generar muestras: UI_REVIEW_OUTPUT=outputs/ui-review con scripts/render_ui_review.py. Los datos son ficticios, SQLite/media/modelos temporales; Evolution se simula para sus pantallas y nunca se envian mensajes. scripts/check_ui.cjs comprueba 40 pantallas a 1440/390 px con fuentes reales y sus interacciones. scripts/audit_ui.cjs revisa geometria, contraste de texto, jerarquia y buscadores a 360/390/768/1024/1440 px; informe outputs/ui-review/visibility-report.json. Ambas comprobaciones aprobaron. 123 pruebas Django y esquema sin diferencias. Ver DESIGN.md para criterios y limites.
+
 ## Verificación de interfaz (16 de octubre de 2026)
 
 Actualización de la instancia local tras reportar que Nueva cita no permitía buscar: se confirmó que el contenedor web anterior no contenía `data-patient-picker`, `patient-picker.js` ni su carga en la plantilla base. Se reconstruyó la imagen web y se recreó únicamente ese servicio con `docker compose up -d --no-deps web`. Las migraciones clínicas hasta 0017 ya estaban aplicadas. Django `check` aprobó y el JavaScript versionado del buscador respondió HTTP 200 con el contenido actualizado. No se reiniciaron recordatorios ni servicios de datos. Esta actualización sustituye el estado anterior «no desplegado» de las verificaciones descritas abajo.
@@ -118,3 +122,20 @@ Verificación de esta entrega: 98 pruebas Django aprobadas, makemigrations --che
 Se aprobaron 105 pruebas Django, incluida la asistencia automática al registrar una visita, conservación del estado en aclaraciones y formularios inválidos, permisos de acciones clínicas, búsqueda por DNI, filtros por día/periodo y conteo de agenda superior a la vista previa. Se ejecutaron en un contenedor efímero de la imagen web existente, con las fuentes actuales montadas en solo lectura, base SQLite de pruebas y collectstatic dirigido a /tmp. No se iniciaron los workers de recordatorios ni se modificaron las bases, modelos o documentos persistentes. La primera ejecución no encontró el manifiesto estático del montaje; se corrigió preparando los estáticos temporales y se repitió la suite completa.
 
 Tailwind compiló y JavaScript de navegación/formularios pasó la comprobación de sintaxis. La revisión visual en escritorio y móvil está pendiente porque no hay navegador conectado. Las pruebas de SQLite no equivalen a verificar bloqueos de concurrencia de PostgreSQL. No se reconstruyó ni desplegó la aplicación en esta revisión.
+
+## Registro r?pido: noviembre de 2026
+Migraci?n 0018: 308 categor?as/subcategor?as H00?H59 de MINSA, conservando registros existentes. Tailwind compilado. Despliegue y revisi?n visual pendientes. Fuente: https://files.minsa.gob.pe/s/szimSEZTwFrQR25
+
+## Aplicaci?n en instancia local: 5 de noviembre de 2026
+Web y reminders reconstruidos y activados. Migraci?n 0018 aplicada: 308 categor?as/subcategor?as H00?H59 confirmadas en PostgreSQL. Importaci?n de medicamentos: 1 nuevo (paracetamol 1 g), 30 existentes; 500 mg y 1 g separados. Dosis, frecuencia y duraci?n opcionales confirmados en la instancia. Respaldo previo privado dentro de db: /tmp/oftalvista-before-20261105.dump. 124 pruebas aprobadas en base temporal, check y esquema correctos, Tailwind compilado. Revisi?n automatizada de 40 pantallas a 1440/390 px aprobada; capturas de formulario/diagn?stico inspeccionadas. Acceso HTTP 200.
+
+Citas simultaneas y controles: migracion 0019 retira unicidad por hora sin borrar citas. Respaldo previo en db /tmp/oftalvista-before-simultaneous-20261105.dump. Web/reminders reconstruidos y activados. 125 pruebas aprobadas; esquema/check correctos; Tailwind compilado durante build; 41 pantallas revisadas automaticamente a 1440/390 px, incluido control breve sin motivo ni tonometria obligatorios.
+
+Selector de hora simplificado desplegado: web/reminders actualizados, HTTP 200, Tailwind compilado y 125 pruebas Django aprobadas. Revision de 41 pantallas a 1440/390 px aprobada, incluyendo hora invalida, entrada HHMM y ajuste +5 minutos. Capturas del selector inspeccionadas en ambos tamanos.
+
+Control con diagnostico previo de referencia desplegado: seccion opcional plegada para nuevos diagnosticos, sin copia automatica. 126 pruebas aprobadas; revision automatizada de 41 pantallas a 1440/390 px y capturas de control inspeccionadas. Web/reminders actualizados, HTTP 200. Sin migracion de datos.
+
+Receta medica actualizada y desplegada: cinco columnas independientes y firma al pie de ultima pagina. 126 pruebas Django aprobadas; muestras ficticias de 1/2 paginas generadas, texto/posicion de firma comprobados y todas las paginas renderizadas e inspeccionadas. Script reproducible: scripts/review_prescription_pdf.py. Web/reminders reconstruidos y activados; HTTP 200. PDFs historicos sin modificar.
+
+Receta con concentracion independiente y campos vacios desplegada. 127 pruebas aprobadas; muestras con tabletas/gotas/campos vacios en 1 y 2 paginas, firma elevada a posicion 681 pt desde arriba, sin Sin registrar; paginas renderizadas e inspeccionadas. Web/reminders actualizados y HTTP 200. Sin cambios a PDFs historicos ni a pautas o concentraciones guardadas.
+`n## WhatsApp: solo recordatorios (noviembre de 2026)`nWeb y reminders operan solo con recordatorios autorizados; el webhook conversacional de la instancia se encuentra apagado y la ruta entrante no procesa mensajes. Se deshabilitaron 26 pruebas del bot retirado; las pruebas de consentimiento y rechazo de activación verifican el comportamiento vigente.

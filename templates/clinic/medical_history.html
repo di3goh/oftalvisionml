@@ -6,7 +6,7 @@
 <div class="page-head">
   <div>
     <a class="back-link" href="{% url 'patients' %}">← Pacientes</a>
-    <span class="eyebrow green">SEGUIMIENTO DEL PACIENTE</span>
+    
     <h1>Historia clínica de {{ patient.full_name }}</h1>
     <p>Antecedentes, atenciones registradas y citas de este paciente.</p>
   </div>
@@ -16,7 +16,7 @@
 <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]">
   <div class="grid min-w-0 content-start gap-4">
     <section class="panel min-w-0">
-      <div class="panel-head"><div><span class="eyebrow green">DATOS CLÍNICOS</span><h2>Antecedentes</h2><p>Información relevante para próximas consultas.</p></div>
+      <div class="panel-head"><div><h2>Antecedentes</h2><p>Información relevante para próximas consultas.</p></div>
       {% if perms.clinic.add_medicalhistory and perms.clinic.change_medicalhistory %}<a class="text-link" href="{% url 'patient_history_edit' patient.pk %}">Editar →</a>{% endif %}</div>
       {% if history %}
       <div class="px-5 py-3">{% for condition in history.conditions %}<span class="pill neutral">{{ condition|condition_label }}</span>{% endfor %}{% if history.drug_allergies %}<p><strong>RAMs (reacciones adversas a medicamentos):</strong> {{ history.drug_allergies }}</p>{% endif %}{% if history.other_history %}<p><strong>Otros antecedentes:</strong> {{ history.other_history }}</p>{% endif %}</div>
@@ -31,7 +31,7 @@
       {% else %}<div class="empty-state"><strong>Aún no hay antecedentes</strong><p>Puedes completarlos antes de la próxima atención.</p></div>{% endif %}
     </section>
     <section class="panel min-w-0">
-      <div class="panel-head"><div><span class="eyebrow green">EVOLUCIÓN</span><h2>Atenciones registradas</h2><p>Las notas se conservan como entradas fechadas.</p></div></div>
+      <div class="panel-head"><div><h2>Atenciones registradas</h2><p>Las notas se conservan como entradas fechadas.</p></div></div>
       {% for entry in entries %}<article class="border-t border-line px-5 py-5">
         <div class="flex flex-wrap items-center gap-2"><span class="pill {% if entry.kind == 'addendum' %}warning{% else %}success{% endif %}">{{ entry.get_kind_display }}</span><time class="text-[13px] font-bold" datetime="{{ entry.occurred_at|date:'c' }}">{{ entry.occurred_at|date:'d/m/Y H:i' }}</time></div>
         {% if entry.professional_name %}<p class="mb-0 mt-2 text-[13px] text-muted">Profesional: {{ entry.professional_name }}</p>{% endif %}
@@ -62,7 +62,7 @@
     </section>
   </div>
   <aside class="panel min-w-0 self-start">
-    <div class="panel-head"><div><span class="eyebrow green">AGENDA</span><h2>Citas del paciente</h2><p>Todas las citas, recientes primero.</p></div></div>
+    <div class="panel-head"><div><h2>Citas del paciente</h2><p>Todas las citas, recientes primero.</p></div></div>
     {% for appointment in appointments_for_patient %}<div class="border-t border-line px-5 py-4">
       <div class="flex flex-wrap items-center justify-between gap-2"><time class="text-[13px] font-bold" datetime="{{ appointment.starts_at|date:'c' }}">{{ appointment.starts_at|date:'d/m/Y H:i' }}</time><span class="pill {% if appointment.status == 'attended' %}success{% elif appointment.status == 'missed' %}danger{% elif appointment.status == 'cancelled' %}neutral{% else %}scheduled{% endif %}">{{ appointment.get_status_display }}</span></div>
       {% if appointment.reason %}<p class="mb-0 mt-2 wrap-anywhere text-[13px] text-muted">{{ appointment.reason }}</p>{% endif %}

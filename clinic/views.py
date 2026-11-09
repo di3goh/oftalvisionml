@@ -8,8 +8,9 @@ from datetime import date, timedelta
 import requests
 from django.contrib import messages
 from django.core.files.base import ContentFile
+from django.core.paginator import Paginator
 from django.contrib.auth.decorators import login_required, permission_required
-from django.db.models import Count, Q
+from django.db.models import Count, Q, OuterRef, Subquery
 from django.db.models import Sum
 from django.db import IntegrityError, transaction, connection as db_connection
 from django.http import FileResponse, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
@@ -125,7 +126,8 @@ def patients(request):
     records = Patient.objects.all()
     if query:
         records = search_by_words(records, query, "full_name", "phone", "dni")
-    return render(request, "clinic/patients.html", {"patients": records[:100], "query": query})
+    page = Paginator(records.order_by("full_name", "pk"), 100).get_page(request.GET.get("page"))
+    return render(request, "clinic/patients.html", {"patients": page, "page_obj": page, "page_numbers": page.paginator.get_elided_page_range(page.number), "query": query})
 
 
 @login_required
@@ -133,7 +135,9 @@ def patients(request):
 @never_cache
 def clinical_histories(request):
     query = request.GET.get("q", "").strip()[:100]
-    records = Patient.objects.all()
+    imported_date = (Appointment.objects.filter(patient_id=OuterRef('pk'), imported_prior_appointments__isnull=False)
+                     .order_by('starts_at', 'pk').values('starts_at')[:1])
+    records = Patient.objects.annotate(imported_appointment_date=Subquery(imported_date))
     if query:
         records = search_by_words(records, query, "full_name", "phone", "dni")
     return render(request, "clinic/clinical_histories.html", {"patients": records[:100], "query": query})
@@ -239,6 +243,10 @@ def clinical_entry_new(request, pk):
             "tonometry_left", "ophthalmic_observations", "assessment", "plan", "appointment", "occurred_at")})
         initial["kind"] = ClinicalEntry.ADDENDUM
         initial["diagnoses"] = list(source_entry.diagnoses.exclude(catalog_id=None).values_list("catalog_id", flat=True))
+    if not source_entry and request.GET.get("mode") == "control":
+        initial["visit_mode"] = "control"
+    if source_entry:
+        initial["visit_mode"] = "full"
     form = ClinicalEntryForm(request.POST or None, patient=patient, initial=initial)
     if source_entry:
         form.fields["kind"].disabled = True
@@ -258,6 +266,7 @@ def clinical_entry_new(request, pk):
     return render(request, "clinic/medical_form.html", {
         "patient": patient, "form": form, "title": "Registrar aclaración" if source_entry or initial.get("kind") == ClinicalEntry.ADDENDUM else "Registrar atención", "submit_label": "Guardar atención",
         "source_entry": source_entry,
+        "previous_diagnosis_entry": patient.clinical_entries.filter(diagnoses__isnull=False).distinct().prefetch_related("diagnoses").first() if form.is_control else None,
         "clinical_entry_form": True,
         "medications": medications,
         "previous_entry": patient.clinical_entries.filter(kind=ClinicalEntry.VISIT).prefetch_related("diagnoses", "medications").first(),
@@ -287,11 +296,24 @@ def appointments(request):
         day = date.fromisoformat(request.GET.get("day", ""))
     except ValueError:
         pass
+    date_from_raw = request.GET.get("date_from", "").strip()
+    date_to_raw = request.GET.get("date_to", "").strip()
+    date_from = date_to = None
+    date_error = ""
+    try:
+        date_from = date.fromisoformat(date_from_raw) if date_from_raw else None
+        date_to = date.fromisoformat(date_to_raw) if date_to_raw else None
+        if date_from and date_to and date_from > date_to:
+            date_error = "La fecha inicial no puede ser posterior a la fecha final."
+    except ValueError:
+        date_error = "Ingresa fechas válidas para el rango."
     period = request.GET.get("period", "")
     if period not in {"upcoming", "month"}:
         period = ""
-    if day:
-        period = ""  # Un día concreto prevalece sobre un periodo anterior.
+    if date_from_raw or date_to_raw:
+        day = None
+    if day or date_from_raw or date_to_raw:
+        period = ""  # Las fechas explícitas prevalecen sobre el periodo.
     records = Appointment.objects.select_related("patient").all()
     if query:
         records = search_by_words(records, query, "patient__full_name", "patient__phone", "patient__dni")
@@ -305,9 +327,18 @@ def appointments(request):
         records = records.filter(starts_at__year=today.year, starts_at__month=today.month)
     if day:
         records = records.filter(starts_at__date=day)
-    return render(request, "clinic/appointments.html", {"appointments": records.order_by("starts_at" if day or period == "upcoming" else "-starts_at")[:100],
+    if date_error:
+        records = records.none()
+    else:
+        if date_from:
+            records = records.filter(starts_at__date__gte=date_from)
+        if date_to:
+            records = records.filter(starts_at__date__lte=date_to)
+    ordering = "starts_at" if day or period == "upcoming" else "-starts_at"
+    page = Paginator(records.order_by(ordering, "pk"), 100).get_page(request.GET.get("page"))
+    return render(request, "clinic/appointments.html", {"appointments": page, "page_obj": page, "page_numbers": page.paginator.get_elided_page_range(page.number),
                   "query": query, "status": status, "statuses": Appointment.STATUS_CHOICES,
-                  "day": day, "period": period, "today": timezone.localdate(), "result_count": records.count(), "now": timezone.now()})
+                  "day": day, "date_from": date_from_raw or (day.isoformat() if day else ""), "date_to": date_to_raw or (day.isoformat() if day else ""), "date_error": date_error, "period": period, "today": timezone.localdate(), "result_count": records.count(), "now": timezone.now()})
 
 @transaction.atomic
 def save_appointment(form, user):
@@ -334,14 +365,7 @@ def save_appointment(form, user):
 
 
 def try_save_appointment(form, user):
-    try:
-        return save_appointment(form, user)
-    except IntegrityError as exc:
-        # La comprobación del formulario puede quedar obsoleta entre dos reservas.
-        if "one_scheduled_appointment_per_start" not in str(exc) and "UNIQUE constraint failed: clinic_appointment.starts_at" not in str(exc):
-            raise
-        form.add_error("starts_at", "Ese horario acaba de ocuparse. Elige otra hora; tus datos se conservan.")
-        return None
+    return save_appointment(form, user)
 
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -729,13 +753,21 @@ def print_job_action(request, pk):
 @permission_required("clinic.view_revenueentry", raise_exception=True)
 def revenue_entries(request):
     month = request.GET.get("month", "")
+    number_param = request.GET.get("month_number", "")
+    year_param = request.GET.get("year", str(timezone.localdate().year))
+    if "month_number" in request.GET:
+        month = f"{year_param}-{int(number_param):02d}" if re.fullmatch(r"[0-9]{1,2}", number_param) else ""
+    selected_number, selected_year = "", timezone.localdate().year
     records = RevenueEntry.objects.select_related("patient", "created_by")
     if re.fullmatch(r"\d{4}-\d{2}", month):
         year, number = map(int, month.split("-"))
         if 2000 <= year <= 2100 and 1 <= number <= 12:
             records = records.filter(occurred_on__year=year, occurred_on__month=number)
+            selected_number, selected_year = str(number), year
     total = records.aggregate(total=Sum("amount"))["total"] or 0
-    return render(request, "clinic/revenue_entries.html", {"entries": records[:100], "month": month, "total": total})
+    months = [(str(index), label) for index, label in enumerate(("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"), 1)]
+    return render(request, "clinic/revenue_entries.html", {"entries": records[:100], "month": month, "total": total,
+        "month_options": months, "selected_number": selected_number, "selected_year": selected_year})
 
 
 @login_required
@@ -753,7 +785,8 @@ def revenue_entry_new(request):
     return render(request, "clinic/form.html", {
         "form": form, "title": "Registrar ingreso", "back_url": "revenue_entries",
         "submit_label": "Registrar ingreso",
-        "form_intro": "Registro administrativo interno. No genera comprobantes electrónicos ni reemplaza la contabilidad formal.",
+        "form_intro": "Registra el importe, el concepto y el medio de pago. Puedes asociar un paciente si corresponde.",
+        "billing_form": True,
     })
 
 
@@ -794,11 +827,21 @@ def predictions(request):
                 request.session["prediction_results"] = results
             except (ValueError, UnicodeError, OSError, KeyError) as exc:
                 form.add_error("file", str(exc))
-    recent_predictions = (Appointment.objects.select_related("patient")
-                          .filter(risk_probability__isnull=False, risk_source="modelo_inasistencia")
-                          .order_by("-created_at")[:20])
+    prediction_filter = request.GET.get("period", "all")
+    if prediction_filter not in {"all", "upcoming", "today"}:
+        prediction_filter = "all"
+    records = Appointment.objects.select_related("patient").filter(
+        risk_probability__isnull=False, risk_source__in=["modelo_inasistencia", "retrospectivo"])
+    if prediction_filter == "today":
+        records = records.filter(starts_at__date=timezone.localdate()).order_by("starts_at", "pk")
+    elif prediction_filter == "upcoming":
+        records = records.filter(status=Appointment.SCHEDULED, starts_at__gte=timezone.now()).order_by("starts_at", "pk")
+    else:
+        records = records.order_by("-starts_at", "-pk")
+    page = Paginator(records, 20).get_page(request.GET.get("page"))
     return render(request, "clinic/predictions.html", {"form": form, "results": results, "info": info,
-                                                        "recent_predictions": recent_predictions})
+        "recent_predictions": page, "page_obj": page,
+        "page_numbers": page.paginator.get_elided_page_range(page.number), "prediction_filter": prediction_filter})
 
 @login_required
 @require_http_methods(["POST"])
@@ -827,41 +870,19 @@ def predictions_download(request):
 @require_http_methods(["GET", "POST"])
 def whatsapp_connection(request):
     qr = ""
-    bot_active = False
+    if request.method == "POST" and request.POST.get("action") in {"activate_bot", "deactivate_bot"}:
+        return HttpResponseForbidden("El asistente conversacional está desactivado.")
     try:
         state = connection()
-        if request.method == "POST" and request.POST.get("action") == "activate_bot":
-            if not request.user.is_staff:
-                return HttpResponseForbidden()
-            if state != "open":
-                messages.error(request, "Primero conecta WhatsApp antes de activar el asistente.")
-            else:
-                configure_webhook()
-                messages.success(request, "Asistente de citas activado. Los mensajes entrantes se atenderán automáticamente.")
-        elif request.method == "POST" and request.POST.get("action") == "deactivate_bot":
-            if not request.user.is_staff:
-                return HttpResponseForbidden()
-            configure_webhook(enabled=False)
-            messages.success(request, "Bot apagado. Los recordatorios siguen disponibles.")
-        elif request.method == "POST" and state != "open":
+        if request.method == "POST" and state != "open":
             qr = connect()
             state = connection()
             if not qr and state != "open":
                 messages.warning(request, "Aún no hay un QR disponible. Actualiza la página y vuelve a intentarlo.")
-        if state != "missing":
-            bot_active = webhook_status()
     except (requests.RequestException, WhatsAppConfigurationError, ValueError):
         state = "unavailable"
         messages.error(request, "No se pudo contactar Evolution API. Revisa que el servicio esté activo.")
-    bot_open, bot_close = bot_hours()
-    reply_errors = (InboundWhatsAppMessage.objects.filter(reply_error=True)
-                    .select_related("conversation").order_by("-created_at")[:5])
-    response = render(request, "clinic/whatsapp.html", {"state": state, "qr": qr,
-                                                        "bot_active": bot_active,
-                                                        "bot_open": bot_open, "bot_close": bot_close,
-                                                        "bot_conversations": BookingConversation.objects.count(),
-                                                        "bot_reply_errors": InboundWhatsAppMessage.objects.filter(reply_error=True).count(),
-                                                        "recent_reply_errors": reply_errors})
+    response = render(request, "clinic/whatsapp.html", {"state": state, "qr": qr})
     response["Cache-Control"] = "no-store"
     return response
 
@@ -1004,6 +1025,12 @@ def technical_lock(request):
     clear_technical_access(request.session)
     messages.success(request, "Panel técnico bloqueado.")
     return redirect("technical_access")
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def whatsapp_reminders_only(request):
+    return HttpResponse(status=204)
 
 
 @csrf_exempt

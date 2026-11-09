@@ -26,7 +26,7 @@ El `README.md` de la raíz es la guía de instalación para personas; esta carpe
 - PostgreSQL guarda pacientes, citas y registros clínicos por paciente. El modelo scikit-learn se persiste en `models/` y no en PostgreSQL.
 - Evolution API con integración WhatsApp-Baileys es la única vía de WhatsApp actual; no se usa Cloud API.
 - La instancia local puede tener un modelo sintético de demostración. La fuente efectiva se determina leyendo `models/attendance.json`, nunca suponiéndola.
-- El diseño del panel es de ancho completo, sin marco exterior centrado. Las superficies redondeadas son tarjetas internas, no el contenedor de toda la aplicación.
+- El diseño del panel es de ancho completo, sin marco exterior centrado. Las superficies rectas siguen la adaptacion de Carbon documentada en DESIGN.md; las tarjetas son internas, no el contenedor de toda la aplicación.
 
 Última revisión de esta referencia: 2026-10-02. Es una fotografía del proyecto, no una promesa de que cada servicio externo siga disponible.
 

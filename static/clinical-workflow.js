@@ -18,21 +18,29 @@
     const picker = document.querySelector('[data-diagnosis-picker]');
     const chosen = picker.querySelector('[data-diagnosis-chosen]');
     const options = [...select.querySelectorAll('input[type="checkbox"]')];
+    const suggestedCodes = new Set(['H52.1', 'H52.2', 'H52.4', 'H11.0', 'H10.1', 'H25.9']);
+    const entries = new Map(catalog.map(d => [String(d.id), d]));
+    const labels = new Map(options.map(option => [option, normal(option.closest('label').textContent)]));
     const filter = () => {
       const focused = document.activeElement;
       let matches = 0, selected = 0;
       const words = normal(search.value).trim().split(/\s+/).filter(Boolean);
+      const initial = !words.length && !category.value;
       for (const option of options) {
         const card = option.closest('div');
-        const match = words.every(word => normal(option.closest('label').textContent).includes(word)) && (!category.value || categories.get(option.value) === category.value);
+        const label = labels.get(option);
+        const match = (!initial || suggestedCodes.has(entries.get(option.value)?.code)) && words.every(word => label.includes(word) || (/^[a-z]\d{2}\.?\d*$/.test(word) && label.replace(/\./g, '').includes(word.replace(/\./g, '')))) && (!category.value || categories.get(option.value) === category.value);
         card.hidden = !option.checked && !match;
-        (option.checked ? chosen : select).append(card);
+        const destination = option.checked ? chosen : select;
+        if (card.parentElement !== destination) destination.append(card);
         if (option.checked) selected++;
         else if (match) matches++;
       }
       picker.querySelector('[data-diagnosis-selection]').hidden = false;
       picker.querySelector('[data-selection-empty]').hidden = selected > 0;
-      picker.querySelector('[data-diagnosis-status]').textContent = `${matches} opciones disponibles · ${selected} seleccionados`;
+      picker.querySelector('[data-diagnosis-status]').textContent = initial
+        ? `${matches} sugerencias iniciales · ${selected} seleccionados. Busca por código o nombre en todo el catálogo.`
+        : `${matches} opciones disponibles · ${selected} seleccionados`;
       picker.querySelector('[data-diagnosis-empty]').hidden = matches > 0;
       picker.querySelector('[data-diagnosis-reset]').hidden = !search.value && !category.value;
       if (options.includes(focused)) focused.focus({preventScroll: true});

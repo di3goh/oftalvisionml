@@ -126,10 +126,6 @@ class AppointmentForm(forms.ModelForm):
         status = cleaned.get("status")
         if starts_at and starts_at > timezone.now() and status in (Appointment.ATTENDED, Appointment.MISSED):
             self.add_error("status", "Una cita futura no puede marcarse como asistida o no asistida.")
-        if starts_at and status == Appointment.SCHEDULED:
-            collision = Appointment.objects.filter(starts_at=starts_at, status=Appointment.SCHEDULED).exclude(pk=self.instance.pk)
-            if collision.exists():
-                self.add_error("starts_at", "Ya hay una cita programada a esa hora.")
         return cleaned
 
 
@@ -158,6 +154,8 @@ class MedicalHistoryForm(forms.ModelForm):
 
 
 class ClinicalEntryForm(forms.ModelForm):
+    visit_mode = forms.ChoiceField(label="Registro", required=False, choices=[("full", "Consulta completa"), ("control", "Control / siguiente atención")], initial="full")
+
     diagnoses = forms.ModelMultipleChoiceField(label="Diagnósticos CIE-10", queryset=Diagnosis.objects.all(), required=False,
                                                widget=forms.CheckboxSelectMultiple())
     diagnosis_code = forms.RegexField(label="Código CIE-10 (sugerencias o ingreso manual)", regex=re.compile(r"^[A-Z][0-9]{2}(\.[0-9A-Z]{1,4})?$", re.IGNORECASE), max_length=12, required=False,
@@ -187,6 +185,8 @@ class ClinicalEntryForm(forms.ModelForm):
     def __init__(self, *args, patient, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance.patient = patient
+        for name in ("biomicroscopy", "ophthalmic_observations"):
+            self.fields[name].widget.attrs["rows"] = 2
         self.fields["occurred_at"].widget.widgets[0].attrs.update({
             "min": max(patient.birth_date or date(1900, 1, 1), date(1900, 1, 1)).isoformat(),
             "max": timezone.localtime(timezone.now() + timedelta(minutes=5)).date().isoformat(),
@@ -197,6 +197,13 @@ class ClinicalEntryForm(forms.ModelForm):
         self.fields["appointment"].required = False
         self.fields["appointment"].empty_label = "Sin cita asociada"
         self.fields["reason"].help_text = "Describe por qué acude el paciente. También puedes dar formato al texto."
+        self.is_control = (self.data.get("visit_mode") if self.is_bound else self.initial.get("visit_mode")) == "control"
+        if self.is_control:
+            self.fields["reason"].required = False
+            self.fields["reason"].initial = "Control / siguiente atención"
+            self.fields["observations"].label = "Medida / agudeza visual (OD y OI)"
+            self.fields["observations"].help_text = "Registra la medida y su unidad o contexto; por ejemplo, agudeza visual o refracción por ojo."
+
         for field in ("tonometry_right", "tonometry_left"):
             self.fields[field].min_value = Decimal("0")
             self.fields[field].max_value = Decimal("100")
@@ -217,6 +224,9 @@ class ClinicalEntryForm(forms.ModelForm):
             elif existing:
                 cleaned["diagnosis_category"] = existing.category
         return cleaned
+
+    def clean_reason(self):
+        return self.cleaned_data.get("reason") or ("Control / siguiente atención" if self.is_control else "")
 
     def clean_diagnosis_code(self):
         return self.cleaned_data.get("diagnosis_code", "").upper()
@@ -264,6 +274,8 @@ class PrintJobForm(forms.ModelForm):
 
 
 class RevenueEntryForm(forms.ModelForm):
+    payment_method = forms.ChoiceField(label="Medio de pago", choices=RevenueEntry.PAYMENT_CHOICES,
+        widget=forms.RadioSelect(attrs={"class": "payment-options"}))
     patient = PatientChoiceField(label="Paciente", queryset=Patient.objects.all(), required=False,
         widget=forms.Select(attrs={"data-patient-picker": ""}))
     class Meta:

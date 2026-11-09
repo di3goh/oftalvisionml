@@ -24,36 +24,37 @@
   };
   document.querySelectorAll('input[type="time"]:not([disabled]):not([readonly])').forEach((input, index) => {
     const {dialog, trigger, choose} = mount(input, 'time', index);
-    const preview = document.createElement('p'); preview.className = 'time-preview'; preview.setAttribute('role', 'status');
-    const hint = document.createElement('p'); hint.className = 'field-hint'; hint.textContent = 'Formato de 24 horas · Hora de Lima. El horario disponible se valida al guardar la cita.';
-    const hourTitle = document.createElement('h3'); hourTitle.textContent = '1. Elige la hora';
-    const hours = document.createElement('div'); hours.className = 'time-hours'; hours.setAttribute('role', 'group'); hours.setAttribute('aria-label', 'Horas');
-    const minuteTitle = document.createElement('h3'); minuteTitle.textContent = '2. Ajusta los minutos';
-    const minutes = document.createElement('div'); minutes.className = 'minute-presets'; minutes.setAttribute('role', 'group'); minutes.setAttribute('aria-label', 'Minutos frecuentes');
-    const minuteLabel = document.createElement('label'); minuteLabel.className = 'minute-exact'; minuteLabel.textContent = 'Minuto exacto (00–59)';
-    const exact = document.createElement('input'); exact.type = 'number'; exact.min = '0'; exact.max = '59'; exact.step = '1'; exact.inputMode = 'numeric'; minuteLabel.append(exact);
-    const confirm = document.createElement('button'); confirm.type = 'button'; confirm.className = 'button primary'; confirm.textContent = 'Usar esta hora';
-    const footer = document.createElement('div'); footer.className = 'calendar-footer'; footer.append(confirm);
-    let hour = null;
-    const value = () => `${pad(hour)}:${pad(Number(exact.value))}`;
-    const update = () => {
-      const valid = hour !== null && exact.value !== '' && exact.validity.valid;
-      confirm.disabled = !valid || (!!input.min && value() < input.min) || (!!input.max && value() > input.max);
-      preview.textContent = hour === null ? 'Selecciona una hora' : `${pad(hour)}:${exact.value === '' ? '––' : pad(Number(exact.value))}`;
-      hours.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.hour) === hour)));
-      minutes.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(exact.value !== '' && Number(button.dataset.minute) === Number(exact.value))));
+    const hint = document.createElement('p'); hint.className = 'field-hint'; hint.textContent = 'Hora de Lima. Escribe la hora en formato de 24 horas, por ejemplo 17:05.';
+    const label = document.createElement('label'); label.className = 'time-direct-label'; label.textContent = 'Hora de la cita';
+    const exact = document.createElement('input'); exact.type = 'text'; exact.inputMode = 'numeric'; exact.placeholder = 'HH:MM'; exact.maxLength = 5; exact.autocomplete = 'off'; exact.className = 'time-direct-input'; label.append(exact);
+    const error = document.createElement('p'); error.className = 'field-hint'; error.setAttribute('role', 'status');
+    const shortcuts = document.createElement('div'); shortcuts.className = 'minute-presets'; shortcuts.setAttribute('aria-label', 'Ajustar la hora');
+    const confirm = document.createElement('button'); confirm.type = 'button'; confirm.className = 'button primary'; confirm.textContent = 'Confirmar hora';
+    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'button secondary'; cancel.textContent = 'Cancelar'; cancel.onclick = () => dialog.close();
+    const footer = document.createElement('div'); footer.className = 'calendar-footer'; footer.append(cancel, confirm);
+    const value = () => {
+      const text = exact.value.trim();
+      const match = /^(\d{1,2}):(\d{2})$/.exec(text) || /^(\d{2})(\d{2})$/.exec(text);
+      return match && Number(match[1]) < 24 && Number(match[2]) < 60 ? `${pad(Number(match[1]))}:${pad(Number(match[2]))}` : null;
     };
-    for (let h = 0; h < 24; h++) {
-      const button = document.createElement('button'); button.type = 'button'; button.dataset.hour = h; button.textContent = pad(h) + ':00';
-      button.onclick = () => { hour = h; update(); }; hours.append(button);
+    const update = () => {
+      const time = value();
+      const valid = time && (!input.min || time >= input.min) && (!input.max || time <= input.max);
+      confirm.disabled = !valid;
+      error.textContent = exact.value && !valid ? 'Ingresa una hora válida, de 00:00 a 23:59.' : 'También puedes escribir 1705 para indicar 17:05.';
+      shortcuts.querySelectorAll('button').forEach(button => { button.disabled = !valid; });
+    };
+    for (const delta of [-5, 5, 10]) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'button secondary'; button.textContent = `${delta > 0 ? '+' : '−'}${Math.abs(delta)} min`;
+      button.onclick = () => { const time = value(); if (!time) return; const [h, m] = time.split(':').map(Number); const total = Math.max(0, Math.min(1439, h * 60 + m + delta)); exact.value = `${pad(Math.floor(total / 60))}:${pad(total % 60)}`; update(); }; shortcuts.append(button);
     }
-    for (const minute of [0, 15, 30, 45]) {
-      const button = document.createElement('button'); button.type = 'button'; button.dataset.minute = minute; button.textContent = ':' + pad(minute);
-      button.onclick = () => { exact.value = minute; update(); }; minutes.append(button);
-    }
-    exact.addEventListener('input', update); confirm.onclick = () => { if (!confirm.disabled) choose(value()); };
-    dialog.append(preview, hint, hourTitle, hours, minuteTitle, minutes, minuteLabel, footer);
-    trigger.onclick = () => { const match = /^(\d{2}):(\d{2})/.exec(input.value); hour = match ? Number(match[1]) : null; exact.value = match ? match[2] : '0'; update(); dialog.showModal(); (hours.querySelector('[aria-pressed="true"]') || hours.querySelector('[data-hour="9"]')).focus(); };
+    exact.addEventListener('input', update);
+    exact.addEventListener('blur', () => { const time = value(); if (time) exact.value = time; });
+    const apply = () => { if (!confirm.disabled) choose(value()); };
+    exact.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); apply(); } });
+    confirm.onclick = apply;
+    dialog.append(hint, label, error, shortcuts, footer);
+    trigger.onclick = () => { exact.value = input.value.slice(0, 5); update(); dialog.showModal(); exact.focus(); exact.select(); };
   });
   document.querySelectorAll('input[type="month"]:not([disabled]):not([readonly])').forEach((input, index) => {
     const {dialog, trigger, choose} = mount(input, 'month', index);

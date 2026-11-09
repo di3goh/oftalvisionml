@@ -1,15 +1,12 @@
 {% extends 'clinic/base.html' %}{% load static %}{% block title %}Ingresar{% endblock %}
 {% block guest %}
 <div class="login-screen">
-  <div class="login-visual" style="background-image:linear-gradient(90deg,rgba(10,24,21,.78),rgba(10,24,21,.3)),url('{% static 'login-bg.png' %}')">
-    <img class="login-brand-logo" src="{% static 'login-logo.png' %}" alt="Oftalvista, consultorio oftalmológico">
-    <div class="login-copy"><span class="eyebrow">GESTIÓN CLÍNICA INTELIGENTE</span><h1>Más claridad<br>para cuidar<br>cada mirada.</h1><p>Tu consultorio, tus pacientes y tus citas en un mismo lugar.</p></div>
-    <div class="login-foot">Hecho para el ritmo de tu consulta.</div>
+  <div class="login-visual" style="background-image:linear-gradient(0deg,rgba(0,0,0,.64),rgba(0,0,0,0) 75%),url('{% static 'login-bg.png' %}')">
+    <div class="login-copy"><h1>Más claridad<br>para cuidar<br>cada mirada.</h1><p>Tu consultorio, tus pacientes y tus citas en un mismo lugar.</p></div>
   </div>
   <div class="login-panel"><div class="login-box">
-    <div class="mobile-brand"><img src="{% static 'login-logo.png' %}" alt="Oftalvista, consultorio oftalmológico"></div>
-    <span class="eyebrow green">BIENVENIDO DE NUEVO</span><h2>Ingresa a tu espacio</h2><p class="muted">Accede al panel privado de tu consultorio.</p>
-    {% if form.errors %}<div class="message error">Usuario o contraseña incorrectos.</div>{% endif %}
+    <div class="login-panel-brand"><img src="{% static 'oftalvista-logo.png' %}" alt="Oftalvista, consultorio oftalmológico"></div><h2>Te damos la bienvenida</h2><p class="muted">Inicia sesión para acceder a tu consultorio.</p>
+    {% if form.errors %}<div class="message error" role="alert">Usuario o contraseña incorrectos.</div>{% endif %}
     <form method="post">{% csrf_token %}
       <label for="id_username">Usuario</label>{{ form.username }}
       <label for="id_password">Contraseña</label>

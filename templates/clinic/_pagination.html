@@ -1,0 +1,8 @@
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="patient-pagination" aria-label="Páginas de resultados">
+  {% if page_obj.has_previous %}<a class="button secondary compact" href="{% querystring page=page_obj.previous_page_number %}">Anterior</a>{% endif %}
+  {% for number in page_numbers %}{% if number == page_obj.number %}<span class="button primary compact" aria-current="page">{{ number }}</span>{% elif number == page_obj.paginator.ELLIPSIS %}<span aria-hidden="true">…</span>{% else %}<a class="button secondary compact" href="{% querystring page=number %}" aria-label="Página {{ number }}">{{ number }}</a>{% endif %}{% endfor %}
+  {% if page_obj.has_next %}<a class="button secondary compact" href="{% querystring page=page_obj.next_page_number %}">Siguiente</a>{% endif %}
+  <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+</nav>
+{% endif %}

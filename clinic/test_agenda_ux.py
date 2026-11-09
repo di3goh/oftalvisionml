@@ -71,10 +71,8 @@ class AgendaExperienceTests(TestCase):
 
         with patch.object(AppointmentForm, 'is_valid', validate_then_reserve):
             response = self.client.post(reverse('appointment_new'), self.data())
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Ese horario acaba de ocuparse')
-        self.assertEqual(Appointment.objects.count(), 1)
-        self.assertEqual(response.context['form']['reason'].value(), 'Consulta de prueba')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Appointment.objects.count(), 2)
 
     def test_reschedule_resets_reminder_but_reason_edit_does_not(self):
         appointment = Appointment.objects.create(patient=self.patient, starts_at=self.start,
@@ -96,6 +94,6 @@ class AgendaExperienceTests(TestCase):
         occupied = self.start + timedelta(hours=1)
         Appointment.objects.create(patient=self.patient, starts_at=occupied)
         response = self.client.post(reverse('appointment_edit', args=[appointment.pk]), self.data(occupied))
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 302)
         appointment.refresh_from_db()
-        self.assertEqual(appointment.starts_at, self.start)
+        self.assertEqual(appointment.starts_at, occupied)

@@ -79,6 +79,8 @@ class Appointment(models.Model):
     risk_probability = models.FloatField(null=True, blank=True)
     risk_level = models.CharField("nivel de riesgo", max_length=6, blank=True)
     risk_source = models.CharField(max_length=20, blank=True)
+    imported_prior_appointments = models.PositiveIntegerField(null=True, blank=True)
+    imported_prior_missed = models.PositiveIntegerField(null=True, blank=True)
     reminder_sent_at = models.DateTimeField(null=True, blank=True)
     reminder_message_id = models.CharField(max_length=150, blank=True)
     reminder_error = models.CharField(max_length=250, blank=True)
@@ -89,7 +91,6 @@ class Appointment(models.Model):
     class Meta:
         ordering = ["starts_at"]
         indexes = [models.Index(fields=["status", "starts_at"], name="clinic_appo_status_2d3472_idx")]
-        constraints = [models.UniqueConstraint(fields=["starts_at"], condition=models.Q(status="scheduled"), name="one_scheduled_appointment_per_start")]
 
     def __str__(self):
         return f"{self.patient} · {self.starts_at:%Y-%m-%d %H:%M}"

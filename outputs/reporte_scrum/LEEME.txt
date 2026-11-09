@@ -1,0 +1,11 @@
+INFORME SCRUM OFTALVISTA
+
+Abra Informe_Scrum_Oftalvista.md con un visor Markdown. Conserve la carpeta figuras junto al documento.
+
+Complete los campos de carátula. Las cinco iteraciones, estimaciones y diez semanas son una reconstrucción académica referencial; sustituya esos datos si tiene registros históricos.
+
+Las ocho imágenes reproducen código real con archivo y líneas. No son capturas del editor ni de ejecución. evidencias.json identifica las fuentes.
+
+Para adaptar a Word, copie el texto en su plantilla, aplique estilos de Título 1 y Título 2 e inserte las figuras en el anexo. Genere el índice y la numeración después de fijar el formato.
+
+No se modificó el software ni se ejecutaron pruebas o servicios para elaborar este informe.

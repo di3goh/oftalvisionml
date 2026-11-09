@@ -4,21 +4,23 @@
 {% block breadcrumb %}{{ title }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><a href="{% url back_url %}" class="back-link">← Volver</a><h1>{{ title }}</h1><p>{{ form_intro|default:'Completa los datos para mantener tu consultorio organizado.' }}</p></div></div>
-<div class="form-layout">
+<div class="form-layout {% if billing_form %}billing-form-layout{% endif %}">
   <section class="panel form-panel"><form method="post" enctype="multipart/form-data" data-unsaved-form {% if form.birth_date %}class="patient-registration"{% endif %}>{% csrf_token %}
     {% include 'clinic/_form_errors.html' %}
     {% include 'clinic/_form_guidance.html' %}
     {% for field in form %}{% if field.name != 'phone_country' %}
       {% if form.birth_date and field.name == 'full_name' %}<div class="form-section-heading"><span>01</span><div><h2>Identificación del paciente</h2><p>Verifica el DNI. Registra la fecha de nacimiento o, si no la conoces, la edad.</p></div></div>{% elif form.birth_date and field.name == 'phone' %}<div class="form-section-heading"><span>02</span><div><h2>Contacto y recordatorios</h2><p>El teléfono es opcional. Activa los recordatorios solo con autorización del paciente.</p></div></div>{% elif form.birth_date and field.name == 'notes' %}<div class="form-section-heading"><span>03</span><div><h2>Notas para recepción</h2><p>Usa la historia clínica para diagnósticos, antecedentes y tratamiento.</p></div></div>{% endif %}
-      <div class="field {% if field.errors %}has-error{% endif %} {% if field.name == 'phone' %}phone-field{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }} {% include 'clinic/_field_requirement.html' %}</label>{% include 'clinic/_input_kind.html' %}{% if field.name == 'phone' %}<div class="phone-input">{{ form.phone_country }}{{ field }}</div><small>Para otro país, selecciona “Otro país” e ingresa el número con su código internacional.</small>{% else %}{{ field }}{% endif %}
+      {% if field.name == 'whatsapp_opt_in' %}
+      <div class="field consent-field {% if field.errors %}has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field }}<span><strong>El paciente autorizó recordatorios por WhatsApp</strong><small>Marca esta opción solo si dio su autorización. Puedes registrar al paciente sin activarla.</small></span></label>{% if field.errors %}<div class="field-error" id="{{ field.auto_id }}_error" role="alert">{{ field.errors|striptags }}</div>{% endif %}</div>
+      {% else %}<div class="field {% if field.errors %}has-error{% endif %} {% if field.name == 'phone' %}phone-field{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }} {% include 'clinic/_field_requirement.html' %}</label>{% include 'clinic/_input_kind.html' %}{% if field.name == 'phone' %}<div class="phone-input">{{ form.phone_country }}{{ field }}</div><small>Para otro país, selecciona “Otro país” e ingresa el número con su código internacional.</small>{% else %}{{ field }}{% endif %}
       {% if field.name == 'patient' and not form_intro %}<small>Si todavía no tiene ficha, regístralo antes de reservar.</small><a class="button secondary compact mt-2" href="{% url 'patient_new' %}">Registrar paciente</a>{% endif %}
       {% if field.help_text %}<small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
       {% if field.errors %}<div class="field-error" id="{{ field.auto_id }}_error" role="alert">{{ field.errors|striptags }}</div>{% endif %}
-    </div>{% endif %}{% endfor %}
+    </div>{% endif %}{% endif %}{% endfor %}
     {% if form.district %}<datalist id="lima-districts"><option value="Ancón"><option value="Ate"><option value="Barranco"><option value="Breña"><option value="Carabayllo"><option value="Chaclacayo"><option value="Chorrillos"><option value="Cieneguilla"><option value="Comas"><option value="El Agustino"><option value="Independencia"><option value="Jesús María"><option value="La Molina"><option value="La Victoria"><option value="Lima Cercado"><option value="Lince"><option value="Los Olivos"><option value="Lurigancho-Chosica"><option value="Magdalena del Mar"><option value="Miraflores"><option value="Pueblo Libre"><option value="Puente Piedra"><option value="Rímac"><option value="San Borja"><option value="San Isidro"><option value="San Juan de Lurigancho"><option value="San Juan de Miraflores"><option value="San Luis"><option value="San Martín de Porres"><option value="San Miguel"><option value="Santa Anita"><option value="Santiago de Surco"><option value="Surquillo"><option value="Villa El Salvador"><option value="Villa María del Triunfo"></datalist>{% endif %}
     <div class="form-actions"><a class="button secondary" href="{% url back_url %}">Cancelar</a><button type="submit" class="button primary">{{ submit_label }}</button>{% if form.birth_date and not patient %}<button type="submit" class="button secondary" name="next_action" value="appointment">Guardar y programar cita</button>{% endif %}</div>
   </form></section>
-  <aside class="form-help"><span class="help-symbol">✳</span><h3>{% if form_intro %}Sobre este registro{% else %}Un dato útil{% endif %}</h3>
+  {% if not billing_form %}<aside class="form-help"><span class="help-symbol">✳</span><h3>{% if form_intro %}Sobre este registro{% else %}Un dato útil{% endif %}</h3>
     <p>{% if form.birth_date %}Busca primero por DNI para evitar fichas duplicadas. La fecha de nacimiento permite calcular la edad automáticamente. Si solo conoces la edad, puedes conservar ese dato hasta completar la fecha.{% elif form_intro %}{{ form_intro }}{% else %}Revisa el paciente, la fecha y la hora antes de guardar. Desde la agenda puedes iniciar la atención; al guardarla, la cita se marcará como atendida. Usa el estado de la cita para registrar cancelaciones o inasistencias.{% endif %}</p>
     {% if patient and perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry %}<hr><h3>Historia clínica</h3><p>Consulta antecedentes, atenciones y citas anteriores.</p><a class="text-link mt-3" href="{% url 'patient_history' patient.pk %}">Ver historia clínica →</a>{% endif %}
     {% if appointment %}{% with reminder=appointment.reminder_display %}
@@ -30,7 +32,7 @@
         <form method="post" action="{% url 'reminder_retry' appointment.pk %}" class="mt-4">{% csrf_token %}<button class="button secondary" type="submit">Reintentar recordatorio</button></form>
       {% endif %}
     {% endwith %}{% endif %}
-  </aside>
+  </aside>{% endif %}
 </div>
 {% endblock %}
 {% block scripts %}<script src="{% static 'clinical-workflow.js' %}" defer></script>{% endblock %}

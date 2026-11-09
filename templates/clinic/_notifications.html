@@ -1,0 +1,13 @@
+{% load static %}{% if perms.clinic.view_printjob %}
+<details class="notification-menu" data-print-notifications data-url="{% url 'print_notifications' %}">
+  <summary class="notification-trigger" aria-label="Pendientes de impresión"><svg aria-hidden="true"><use href="#icon-bell"/></svg><span class="notification-count" data-notification-count hidden></span></summary>
+  <section class="notification-panel" aria-label="Pendientes de impresión">
+    <h2>Pendientes de impresión</h2>
+    <p data-notification-status>Cargando documentos…</p>
+    <div class="notification-list" data-notification-list></div>
+    <a class="button secondary full" href="{% url 'print_queue' %}">Abrir cola de impresiones</a>
+    <small>Se actualiza cada minuto. Añadir un documento no confirma su impresión.</small>
+  </section>
+</details>
+<script src="{% static 'notifications.js' %}" defer></script>
+{% endif %}

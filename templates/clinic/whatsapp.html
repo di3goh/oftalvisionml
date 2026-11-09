@@ -1,42 +1,17 @@
 {% extends 'clinic/base.html' %}{% block breadcrumb %}WhatsApp{% endblock %}{% block content %}
-<div class="page-head"><div><span class="eyebrow green">ATENCIÓN POR WHATSAPP</span><h1>WhatsApp</h1><p>Conecta el teléfono del consultorio y atiende solicitudes de cita desde el chat.</p></div></div>
-<div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+<div class="page-head"><div><h1>WhatsApp</h1><p>Conecta el teléfono del consultorio para enviar recordatorios de citas.</p></div></div>
+<div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
   <section class="panel p-5 sm:p-6">
-    <span class="eyebrow green">CONEXIÓN DEL CONSULTORIO</span>
-    {% if state == 'open' %}
-      <h2 class="mt-2">Teléfono conectado</h2>
-      <p class="muted">La instancia está disponible para mensajes y recordatorios.</p>
-      <span class="pill success">Conectado</span>
-    {% else %}
-      <h2 class="mt-2">{% if state == 'missing' %}Conecta el teléfono{% elif state == 'unavailable' %}Servicio no disponible{% else %}Esperando vinculación{% endif %}</h2>
-      <p class="muted">En el teléfono del consultorio abre WhatsApp → Dispositivos vinculados → Vincular un dispositivo y escanea el código.</p>
-      {% if qr %}<div class="qr-box"><img src="{{ qr }}" alt="Código QR para vincular WhatsApp"><p>El código vence pronto. Si no funciona, genera uno nuevo.</p></div>{% endif %}
-      <form method="post" class="mt-4">{% csrf_token %}<input type="hidden" name="action" value="connect"><button type="submit" class="button primary">{% if qr %}Generar nuevo QR{% else %}Mostrar código QR{% endif %} →</button></form>
-    {% endif %}
+    {% if state == 'open' %}<h2>Teléfono conectado</h2><p class="muted">La conexión está disponible para los recordatorios.</p><span class="pill success">Conectado</span>
+    {% else %}<h2>{% if state == 'missing' %}Conecta el teléfono{% elif state == 'unavailable' %}Servicio no disponible{% else %}Esperando vinculación{% endif %}</h2>
+    <p class="muted">En el teléfono del consultorio abre WhatsApp → Dispositivos vinculados → Vincular un dispositivo y escanea el código.</p>
+    {% if qr %}<div class="qr-box"><img src="{{ qr }}" alt="Código QR para vincular WhatsApp"><p>El código vence pronto. Si no funciona, genera uno nuevo.</p></div>{% endif %}
+    <form method="post" class="mt-4">{% csrf_token %}<input type="hidden" name="action" value="connect"><button type="submit" class="button primary">{% if qr %}Generar nuevo QR{% else %}Mostrar código QR{% endif %} →</button></form>{% endif %}
   </section>
-  <section class="panel p-5 sm:p-6">
-    <span class="eyebrow green">ASISTENTE DE CITAS</span>
-    <h2 class="mt-2">{% if bot_active and state == 'open' %}Bot encendido{% elif bot_active %}Bot encendido, teléfono desconectado{% else %}Bot apagado{% endif %}</h2>
-    <p class="muted">Reconoce pedidos de cita y guía al paciente por nombre, fecha, hora, autorización de recordatorios y confirmación.</p>
-    <div class="mt-4 flex flex-wrap gap-2"><span class="pill {% if bot_active and state == 'open' %}success{% else %}warning{% endif %}">{% if bot_active %}Encendido{% else %}Apagado{% endif %}</span><span class="pill neutral">{{ bot_conversations }} conversaciones</span>{% if bot_reply_errors %}<span class="pill danger">{{ bot_reply_errors }} respuestas con error</span>{% endif %}</div>
-    {% if state == 'open' and not bot_active and request.user.is_staff %}
-      <form method="post" class="mt-5">{% csrf_token %}<input type="hidden" name="action" value="activate_bot"><button type="submit" class="button primary">Encender bot →</button></form>
-    {% endif %}
-    {% if bot_active and request.user.is_staff %}
-      <form method="post" class="mt-5">{% csrf_token %}<input type="hidden" name="action" value="deactivate_bot"><button type="submit" class="button secondary">Apagar bot</button></form>
-    {% endif %}
-    {% if bot_reply_errors %}<p class="mt-4 text-[11px] text-[#aa534a]">Revisa las citas recientes y el servicio de Evolution API. Una respuesta con error puede requerir atención de recepción.</p>{% endif %}
-    {% if recent_reply_errors %}<div class="mt-3 border-t border-line pt-3"><strong class="text-[11px]">Respuestas que requieren revisión</strong><ul class="mt-2 space-y-2 text-[11px] text-muted">{% for error in recent_reply_errors %}<li class="flex flex-wrap justify-between gap-2"><span>{{ error.conversation.phone }}</span><time>{{ error.created_at|date:"d/m/Y H:i" }}</time></li>{% endfor %}</ul></div>{% endif %}
+  <section class="panel p-5 sm:p-6"><h2>Recordatorios de citas</h2>
+    <p class="muted">Se envían únicamente a pacientes que hayan autorizado recordatorios y tengan un número válido. Puedes registrar o retirar la autorización en la ficha del paciente.</p>
+    <p class="muted">El asistente conversacional está desactivado. El personal puede atender los mensajes directamente desde WhatsApp.</p>
+    <p class="muted">La aceptación del envío por Evolution API no confirma que el mensaje haya llegado al teléfono.</p>
   </section>
 </div>
-<section class="panel mt-4 p-5 sm:p-6">
-  <span class="eyebrow green">CÓMO RESERVA UNA CITA</span>
-  <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-    <div class="rounded-lg border border-line p-4"><strong class="text-[12px]">1. Detecta la solicitud</strong><p class="mt-2 text-[11px] text-muted">El paciente escribe “cita”, “agendar” u otra expresión similar. El asistente solicita su nombre completo.</p></div>
-    <div class="rounded-lg border border-line p-4"><strong class="text-[12px]">2. Consulta la agenda</strong><p class="mt-2 text-[11px] text-muted">Ofrece horarios de lunes a sábado entre las {{ bot_open|stringformat:"02d" }}:00 y las {{ bot_close|stringformat:"02d" }}:00, cada 30 minutos. Si una hora está ocupada, propone otras.</p></div>
-    <div class="rounded-lg border border-line p-4"><strong class="text-[12px]">3. Pide autorización</strong><p class="mt-2 text-[11px] text-muted">Pregunta por separado si el paciente acepta recordatorios. Puede reservar aun si responde que no.</p></div>
-    <div class="rounded-lg border border-line p-4"><strong class="text-[12px]">4. Confirma y registra</strong><p class="mt-2 text-[11px] text-muted">Crea o reutiliza al paciente, vuelve a comprobar la hora y registra la cita solo al recibir “CONFIRMAR”.</p></div>
-  </div>
-  <p class="mt-5 text-[11px] text-muted">Un número puede pertenecer a varias personas: el asistente reutiliza la ficha que coincida con el nombre o crea una nueva al confirmar. Si hay varias fichas con el mismo nombre y número, deriva a recepción. Una respuesta aceptada por Evolution API no confirma entrega en el teléfono.</p>
-</section>
 {% endblock %}

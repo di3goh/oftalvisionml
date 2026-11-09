@@ -16,7 +16,7 @@ from sklearn.preprocessing import StandardScaler
 
 
 MODEL_DIR = Path(settings.BASE_DIR) / "models"
-MODEL_PATH = MODEL_DIR / "modelo_inasistencia.joblib"
+MODEL_PATH = MODEL_DIR / "modelo_inasistencia_random_forest.joblib"
 LEGACY_DIR = MODEL_DIR / "legacy"
 LEGACY_MODEL_PATH = LEGACY_DIR / "attendance.joblib"
 LEGACY_META_PATH = LEGACY_DIR / "attendance.json"
@@ -31,11 +31,12 @@ WEEKDAYS = ["Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado", "Domi
 
 DISTRICT_ZONES = {
     "Ancon": "Norte", "Carabayllo": "Norte", "Comas": "Norte", "Independencia": "Norte",
-    "Los Olivos": "Norte", "Puente Piedra": "Norte", "San Martin de Porres": "Norte",
+    "Los Olivos": "Norte", "Puente Piedra": "Norte", "San Martin De Porres": "Norte",
     "Brena": "Centro", "Jesus Maria": "Centro", "La Victoria": "Centro", "Lima Cercado": "Centro",
-    "Lince": "Centro", "Rimac": "Centro",
+    "Lince": "Centro", "Rimac": "Centro", "Miraflores": "Centro", "Pueblo Libre": "Centro",
+    "San Isidro": "Centro", "Santiago De Surco": "Centro",
     "Ate": "Este", "Chaclacayo": "Este", "Cieneguilla": "Este", "El Agustino": "Este",
-    "La Molina": "Este", "Lurigancho-Chosica": "Este", "San Juan de Lurigancho": "Este",
+    "La Molina": "Este", "Lurigancho-Chosica": "Este", "San Juan De Lurigancho": "Este",
     "San Luis": "Este", "Santa Anita": "Este",
 }
 
@@ -54,7 +55,14 @@ def normalize_district(value):
 
 def appointment_features(appointment):
     patient = appointment.patient
-    previous = patient.appointments.exclude(pk=appointment.pk).filter(created_at__lt=appointment.created_at)
+    previous = patient.appointments.exclude(pk=appointment.pk).filter(starts_at__lt=appointment.starts_at, created_at__lt=appointment.created_at)
+    anchor = patient.appointments.filter(imported_prior_appointments__isnull=False, starts_at__lte=appointment.starts_at).order_by('-starts_at', '-pk').first()
+    baseline_total = anchor.imported_prior_appointments if anchor else 0
+    baseline_missed = anchor.imported_prior_missed if anchor else 0
+    if anchor:
+        previous = previous.filter(starts_at__gte=anchor.starts_at)
+    prior_total = baseline_total + previous.count()
+    prior_missed = baseline_missed + previous.filter(status='missed').count()
     district = normalize_district(patient.district)
     local_start = timezone.localtime(appointment.starts_at) if timezone.is_aware(appointment.starts_at) else appointment.starts_at
     local_booked = timezone.localtime(appointment.booked_at) if timezone.is_aware(appointment.booked_at) else appointment.booked_at
@@ -63,9 +71,9 @@ def appointment_features(appointment):
         "distrito": district,
         "zona_lima": DISTRICT_ZONES.get(district),
         "sexo_registrado": patient.registered_sex,
-        "paciente_nuevo": int(not previous.exists()),
-        "citas_previas": previous.count(),
-        "inasistencias_previas": previous.filter(status="missed").count(),
+        "paciente_nuevo": int(prior_total == 0),
+        "citas_previas": prior_total,
+        "inasistencias_previas": prior_missed,
         "dias_anticipacion": max(0, (local_start.date() - local_booked.date()).days),
         "dia_semana": WEEKDAYS[local_start.weekday()],
         "canal_reserva": "Whatsapp" if appointment.booking_channel == "whatsapp" else "Presencial",
@@ -142,7 +150,9 @@ def model_info():
     if not MODEL_PATH.exists():
         return None
     return {"source": MODEL_SOURCE, "model_type": "Random Forest", "features": MODEL_FEATURES,
-            "artifact": MODEL_PATH.name, "status": "activo"}
+            "artifact": MODEL_PATH.name, "status": "activo",
+            "metrics": {"f1": "0,662 ± 0,140", "auc_roc": "0,850 ± 0,152",
+                        "precision": "0,656 ± 0,178", "recall": "0,680 ± 0,110"}}
 
 
 # Legacy training helpers remain isolated so old commands cannot replace the principal model.

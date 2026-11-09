@@ -3,18 +3,19 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
+  <script src="{% static 'theme.js' %}"></script>
   <title>{% block title %}Oftalvista{% endblock %} · Consultorio</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preload" href="{% static 'fonts/ibm-plex-sans/IBMPlexSans-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'fonts/ibm-plex-sans/IBMPlexSans-SemiBold.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'app.css' %}">
 </head>
-<body data-today="{% now 'Y-m-d' %}">
+<body class="{% block body_class %}{% endblock %}" data-today="{% now 'Y-m-d' %}">
 <a class="skip-link" href="#main-content">Saltar al contenido</a>
 <svg class="sr-only" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="icon-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h3M8 18h3"/></symbol>
   <symbol id="icon-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1H3ZM17 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5v1h-3"/></symbol>
+  <symbol id="icon-alert" viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v5M12 17h.01"/></symbol>
   <symbol id="icon-sparkles" viewBox="0 0 24 24"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2ZM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16ZM4 15l.5 1.5L6 17l-1.5.5L4 19l-.5-1.5L2 17l1.5-.5L4 15Z"/></symbol>
   <symbol id="icon-message" viewBox="0 0 24 24"><path d="M20 11.5a8.5 8.5 0 0 1-12.4 7.6L3 20l1-4.2A8.5 8.5 0 1 1 20 11.5Z"/><path d="M8.5 9.5c1 2.4 2.8 4.1 5.2 5l1.6-1"/></symbol>
   <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></symbol>
@@ -60,7 +61,7 @@
     <header class="topbar">
       <div class="topbar-heading"><button class="menu-toggle" id="menu-toggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="sidebar"><svg><use href="#icon-menu"/></svg></button><span>{% block breadcrumb %}Resumen{% endblock %}</span></div>
       <form class="global-search" method="get" action="{% if perms.clinic.view_medicalhistory and perms.clinic.view_clinicalentry %}{% url 'clinical_histories' %}{% else %}{% url 'patients' %}{% endif %}"><svg><use href="#icon-search"/></svg><input id="global-search" name="q" placeholder="Nombre, DNI o teléfono" aria-label="Buscar paciente por nombre, DNI o teléfono"><button type="submit" class="global-search-submit">Buscar</button></form>
-      <div class="topbar-actions"><span class="top-date">{% now "d M Y" %}</span><a class="top-icon" href="{% url 'appointments' %}" aria-label="Ver citas"><svg><use href="#icon-bell"/></svg></a><span class="top-avatar">{{ user.username|first|upper }}</span></div>
+      <div class="topbar-actions"><button type="button" class="theme-toggle" aria-pressed="false" data-theme-toggle>Modo oscuro</button><span class="top-date">{% now "d M Y" %}</span>{% include 'clinic/_notifications.html' %}<span class="top-avatar">{{ user.username|first|upper }}</span></div>
     </header>
     <main class="content" id="main-content" tabindex="-1">{% if messages %}<div class="messages" aria-live="polite">{% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}{% block content %}{% endblock %}</main>
   </div>
