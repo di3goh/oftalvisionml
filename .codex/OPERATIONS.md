@@ -139,3 +139,6 @@ Receta medica actualizada y desplegada: cinco columnas independientes y firma al
 
 Receta con concentracion independiente y campos vacios desplegada. 127 pruebas aprobadas; muestras con tabletas/gotas/campos vacios en 1 y 2 paginas, firma elevada a posicion 681 pt desde arriba, sin Sin registrar; paginas renderizadas e inspeccionadas. Web/reminders actualizados y HTTP 200. Sin cambios a PDFs historicos ni a pautas o concentraciones guardadas.
 `n## WhatsApp: solo recordatorios (noviembre de 2026)`nWeb y reminders operan solo con recordatorios autorizados; el webhook conversacional de la instancia se encuentra apagado y la ruta entrante no procesa mensajes. Se deshabilitaron 26 pruebas del bot retirado; las pruebas de consentimiento y rechazo de activación verifican el comportamiento vigente.
+
+## Preparación de VPS Ubuntu
+La guía de despliegue vigente está en README.md. El contexto Docker usa una lista permitida de código y excluye datos locales, salidas, secretos y modelos. El modelo principal se transfiere por separado a models/. Compose mantiene web y Evolution en localhost. Las pruebas de despliegue se ejecutan con datos temporales y sin red. Para HTTPS detrás de un proxy confiable, configura hosts, orígenes, cookies seguras y confianza explícita en la cabecera solo después de configurar el proxy.

@@ -12,7 +12,11 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libpq5 && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
+COPY manage.py ./
+COPY config ./config
+COPY clinic ./clinic
+COPY static ./static
+COPY templates ./templates
 COPY --from=styles /app/static/app.css ./static/app.css
 RUN DJANGO_DEBUG=1 python manage.py collectstatic --noinput
 EXPOSE 8000

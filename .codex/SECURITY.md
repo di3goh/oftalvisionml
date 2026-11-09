@@ -60,3 +60,6 @@ El catálogo `ClinicalService` solo conserva nombres clínicos compartidos por l
 
 La API GET /notificaciones/impresiones/ exige sesión y view_printjob; aplica no-store. Devuelve solo título, fecha/hora, piso, estado y enlace a cola, sin archivo ni datos adicionales del paciente. El cliente inserta texto mediante textContent y no guarda notificaciones en almacenamiento local. La campana solo aparece a usuarios con permiso.
 `n## WhatsApp: solo recordatorios (noviembre de 2026)`nEl webhook entrante no procesa contenido ni responde conversaciones; la interfaz rechaza reactivar el asistente. La autorización y el teléfono se vuelven a consultar antes de enviar cada recordatorio. Evolution puede aceptar un envío sin confirmar su entrega. Esta sección prevalece sobre la descripción anterior del asistente.
+
+## Proxy de producción
+DJANGO_TRUST_PROXY_HEADER=1 permite a Django confiar en X-Forwarded-Proto; actívalo únicamente cuando un proxy confiable reemplace esa cabecera y Gunicorn no sea accesible directamente por clientes. DJANGO_SECURE_COOKIES=1 activa cookies seguras y redirección HTTPS cuando DEBUG está desactivado. Los modelos joblib quedan fuera de Git y del contexto Docker; se transfieren por un canal privado y se cargan solo si su procedencia e integridad son confiables.

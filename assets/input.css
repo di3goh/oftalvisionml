@@ -1525,3 +1525,12 @@ html[data-theme=dark] .agenda-risk.danger { background: var(--color-danger-soft)
 .login-box input:not([type=hidden]):focus { outline: none; box-shadow: none; border-color: var(--ui-focus); }
 .login-box .password-field:focus-within { outline: none; box-shadow: none; border-color: var(--ui-focus); }
 .login-box .password-field input:not([type=hidden]):focus { outline: none; box-shadow: none; border: 0; }
+
+/* Predicciones: superficies y texto legibles en tema oscuro. */
+html[data-theme=dark] .upload-icon, html[data-theme=dark] .upload-glyph { background: var(--color-brand-soft); border-color: var(--color-line); color: var(--ui-link); }
+html[data-theme=dark] .upload-input { background: var(--color-layer); border-color: var(--color-border-strong); color: var(--ui-text); }
+html[data-theme=dark] .upload-input:hover, html[data-theme=dark] .upload-input.dragging { background: var(--ui-hover); border-color: var(--ui-link); }
+html[data-theme=dark] .upload-input strong { color: var(--ui-text); }
+html[data-theme=dark] .upload-input small, html[data-theme=dark] .template-hint small { color: var(--ui-secondary); }
+html[data-theme=dark] .template-hint code { background: var(--color-layer); color: var(--ui-text); overflow-wrap: anywhere; }
+html[data-theme=dark] .risk-value { color: var(--ui-link); }
