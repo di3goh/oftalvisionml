@@ -62,4 +62,6 @@ La API GET /notificaciones/impresiones/ exige sesión y view_printjob; aplica no
 `n## WhatsApp: solo recordatorios (noviembre de 2026)`nEl webhook entrante no procesa contenido ni responde conversaciones; la interfaz rechaza reactivar el asistente. La autorización y el teléfono se vuelven a consultar antes de enviar cada recordatorio. Evolution puede aceptar un envío sin confirmar su entrega. Esta sección prevalece sobre la descripción anterior del asistente.
 
 ## Proxy de producción
+El registro de acceso de Gunicorn guarda fecha, método, ruta, estado y bytes de respuesta. Omite los parámetros de consulta y el encabezado Referer para proteger los términos de búsqueda de pacientes. Aplica el mismo criterio al proxy del VPS. En Nginx usa `$uri` para la ruta y omite `$request`, `$request_uri`, `$args` y `$http_referer` del formato de acceso.
+
 DJANGO_TRUST_PROXY_HEADER=1 permite a Django confiar en X-Forwarded-Proto; actívalo únicamente cuando un proxy confiable reemplace esa cabecera y Gunicorn no sea accesible directamente por clientes. DJANGO_SECURE_COOKIES=1 activa cookies seguras y redirección HTTPS cuando DEBUG está desactivado. Los modelos joblib quedan fuera de Git y del contexto Docker; se transfieren por un canal privado y se cargan solo si su procedencia e integridad son confiables.

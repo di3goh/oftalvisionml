@@ -25,7 +25,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: sh -c "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 120 --graceful-timeout 30 --keep-alive 5 --access-logfile - --error-logfile -"
+    command:
+      - sh
+      - -c
+      - >-
+        python manage.py migrate --noinput &&
+        exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2
+        --timeout 120 --graceful-timeout 30 --keep-alive 5 --access-logfile -
+        --access-logformat '%(t)s %(m)s %(U)s %(s)s %(b)s' --error-logfile -
   reminders:
     build: .
     restart: unless-stopped

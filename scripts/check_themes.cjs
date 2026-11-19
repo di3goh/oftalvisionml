@@ -33,6 +33,35 @@ const assert = require('node:assert/strict');
         for (const file of fs.readdirSync(root).filter(f => f.endsWith('.html'))) {
           await page.goto(origin + '/' + file);
           await page.evaluate(() => document.fonts.ready);
+          if (theme === 'dark') {
+            const lowContrast = await page.evaluate(() => {
+              const channels = color => color.match(/[\d.]+/g).map(Number);
+              const luminance = color => channels(color).slice(0, 3).map(value => {
+                const channel = value / 255;
+                return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+              }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+              const controls = document.querySelectorAll('input:not([type=checkbox],[type=radio]),select,textarea,label,.field-hint,.field-error,.form-section-heading>span');
+              return [...controls].filter(el => el.getClientRects().length && !el.disabled && getComputedStyle(el).visibility === 'visible').flatMap(el => {
+                let surface = el;
+                while (surface && channels(getComputedStyle(surface).backgroundColor)[3] === 0) surface = surface.parentElement;
+                const background = luminance(getComputedStyle(surface || document.body).backgroundColor);
+                const colors = [getComputedStyle(el).color];
+                if (el.placeholder) colors.push(getComputedStyle(el, '::placeholder').color);
+                return colors.map(luminance).filter(value =>
+                  (Math.max(value, background) + 0.05) / (Math.min(value, background) + 0.05) < 4.5
+                ).map(() => el.id || el.getAttribute('for') || el.className || el.tagName);
+              });
+            });
+            assert.deepEqual(lowContrast, [], `Low contrast at ${width}px in ${file}`);
+            assert.equal(await page.locator('html').evaluate(el => getComputedStyle(el).colorScheme), 'dark');
+            if (file === 'patient-form.html') {
+              const option = page.locator('.phone-input option').first();
+              assert.deepEqual(await option.evaluate(el => {
+                const style = getComputedStyle(el);
+                return [style.color, style.backgroundColor];
+              }), ['rgb(224, 224, 224)', 'rgb(48, 48, 48)']);
+            }
+          }
           if (file === 'dashboard.html') {
             const action = page.locator('.agenda-row-actions .button').first();
             assert.ok(await action.count());
@@ -79,9 +108,9 @@ const assert = require('node:assert/strict');
             assert.equal(await checkbox.isChecked(), true);
           }
           for (const select of await page.locator('select:not([multiple]):not([size])').all()) {
-            const style = await select.evaluate(el => ({appearance:getComputedStyle(el).appearance,padding:parseFloat(getComputedStyle(el).paddingRight)}));
+            const style = await select.evaluate(el => ({appearance:getComputedStyle(el).appearance,padding:parseFloat(getComputedStyle(el).paddingRight),phonePrefix:el.matches('.field .phone-input select')}));
             assert.equal(style.appearance, 'none', file);
-            assert.ok(style.padding >= 40, file);
+            assert.ok(style.padding >= (style.phonePrefix ? 28 : 40), file);
           }
           if (theme === 'dark' && await page.locator('.patient-picker input').count()) {
             await page.locator('.patient-picker input').first().focus();

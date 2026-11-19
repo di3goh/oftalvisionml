@@ -12,7 +12,7 @@ Tokens semánticos para texto, ayuda, foco, hover y estados. Se mantiene el verd
 
 Referencia: https://www.carbondesignsystem.com/building-blocks/foundations/color/overview . Es una adaptación con marca propia, no una instalación del paquete Carbon.
 
-scripts/check_themes.cjs verifica persistencia del selector y 164 combinaciones de pantalla, tema y ancho con datos ficticios (1440/390 px), sin desbordamiento horizontal. Capturas en outputs/ui-review. Esta comprobación no sustituye una auditoría completa de accesibilidad.
+Los controles nativos, incluidos desplegables y sugerencias del navegador, heredan el esquema oscuro. Las opciones, los campos, las etiquetas de acceso y los indicadores de foco usan los colores del tema. `scripts/check_themes.cjs` comprueba persistencia, desbordamiento horizontal y contraste de texto en controles y etiquetas de las pantallas de prueba a 1440 y 390 px. Las capturas con datos ficticios se guardan en `outputs/ui-review`.
 
 ## Acceso
 
@@ -158,7 +158,7 @@ El selector CIE-10 muestra inicialmente seis sugerencias fijas (H52.1, H52.2, H5
 
 Selector de hora simplificado: entrada directa HH:MM (tambien admite HHMM), ajustes opcionales -5/+5/+10 minutos, Confirmar hora y Cancelar. Conserva minutos exactos, formato 24 horas, Escape y limites nativos; no elige una hora automaticamente. Reemplaza la matriz de 24 horas y presets de cuartos de hora.
 
-Receta medica PDF: medicamento/presentacion, dosis, frecuencia, duracion y via/indicaciones en cinco columnas independientes. Campos ausentes siguen como Sin registrar. Firma y sello al pie de la ultima pagina, con espacio reservado y sin superponer el tratamiento; encabezado de tabla se repite al paginar. PDFs ya guardados se conservan.
+La receta médica en PDF tiene seis columnas y deja vacíos los campos sin datos. El espacio para firma y sello se ubica en la parte superior derecha de la primera página, junto a los datos del paciente. Las filas de medicamentos se ajustan al contenido y el encabezado de la tabla se repite si el tratamiento ocupa más de una página. La receta en blanco reserva altura en las filas para escribir a mano.
 
 Ajuste de receta: seis columnas, separando concentracion explicita de nombre/presentacion y de dosis. Se separan solo concentraciones simples reconocibles; mezclas y textos ambiguos se conservan integros. Gotas/tabletas y contenido/cantidad mantienen su identidad. Los campos vacios de receta se imprimen en blanco, con espacio para escritura; no se infieren pautas. Numero de receta, diagnostico, indicaciones y advertencias/alergias presentes. Firma elevada 18 mm respecto al formato anterior. Sin marca de agua. Documentos historicos sin modificar.
 

@@ -1280,7 +1280,7 @@ html[data-theme=dark] { --color-ink: #e0e0e0; --color-muted: #a8a8a8; --color-su
 body { background: var(--color-canvas); color: var(--ui-text); }
 .theme-toggle { min-height: 40px; padding: 8px 12px; border: 1px solid var(--color-line); background: var(--color-surface); color: var(--ui-text); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .theme-toggle:hover { background: var(--ui-hover); }
-.app-shell,.sidebar,.topbar { background: var(--color-surface); color: var(--ui-text); border-color: var(--color-line); }
+.app-shell,.main-wrap,.sidebar,.topbar { background: var(--color-surface); color: var(--ui-text); border-color: var(--color-line); }
 .content,.design-preview .content { background: var(--color-canvas); }
 .panel,.stat-card,.design-preview .panel,.clinical-section,.document-form-panel,.document-context-panel { background: var(--color-surface); color: var(--ui-text); border-color: var(--color-line); }
 .button { font-weight: 600; transition: background-color 120ms, border-color 120ms, color 120ms; box-shadow: none; }
@@ -1289,7 +1289,7 @@ body { background: var(--color-canvas); color: var(--ui-text); }
 .button.secondary:hover,.text-link:hover,.back-link:hover { background: var(--color-brand-soft); color: var(--ui-link); }
 :focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea { color: var(--ui-text); background-color: var(--color-layer); border-color: var(--color-border-strong); }
-input::placeholder,textarea::placeholder { color: var(--ui-secondary); opacity: 1; }
+input::placeholder,textarea::placeholder,.global-search input::placeholder { color: var(--ui-secondary); opacity: 1; }
 .field label,.filter-field label,.document-form-panel label,.nav-caption,.nav-caption.section,.user-info strong,.topbar-heading,.page-head h1,.panel-head h2,.stat-label { color: var(--ui-text); }
 .muted,.form-help,.field small,.panel-head p,.page-head p,.top-date,.user-info small,.empty-state p { color: var(--ui-secondary); }
 .sidebar nav a { color: var(--ui-secondary); }
@@ -1341,6 +1341,16 @@ html[data-theme=dark] .sidebar-note { background: var(--color-surface); border-c
 html[data-theme=dark] .field-requirement.required { background: var(--color-brand-soft); color: var(--ui-link); }
 html[data-theme=dark] .field-requirement.optional { background: var(--color-layer); }
 html[data-theme=dark] .field-requirement.conditional { background: var(--ui-warning-bg); color: var(--ui-warning-text); }
+html[data-theme=dark] { color-scheme: dark; }
+html[data-theme=dark] :is(.login-box label,.billing-summary input) { color: var(--ui-text); }
+html[data-theme=dark] .billing-summary input { color-scheme: inherit; background: var(--color-layer); }
+html[data-theme=dark] select :is(option,optgroup),
+html[data-theme=dark] input::file-selector-button { background: var(--color-layer); color: var(--ui-text); }
+html[data-theme=dark] select[multiple] option:checked,
+html[data-theme=dark] select[size] option:checked { background: var(--color-brand-hover); color: #fff; }
+html[data-theme=dark] :is(.date-trigger,.schedule-trigger,.login-box .password-toggle,.section-heading>span,.form-section-heading>span,.form-help .help-symbol) { color: var(--ui-link); }
+html[data-theme=dark] :is(.global-search,.date-control,.schedule-control,.phone-input,.search-field):focus-within,
+html[data-theme=dark] :is(input,select,textarea):focus-visible { outline-color: var(--ui-focus); }
 /* Neutral secondary actions preserve brand emphasis for primary actions. */
 .button,.button.compact { font-size: 14px; line-height: 1.4; }
 html[data-theme=dark] .button.secondary,html[data-theme=dark] .design-preview .button.secondary { background: #393939; border-color: #525252; color: #e0e0e0; }
@@ -1371,7 +1381,10 @@ html[data-theme=dark] :is(.text-link,.back-link):hover,html[data-theme=dark] .de
 /* Consistent native single-select controls, including filters and phone prefix. */
 select:not([multiple]):not([size]),.consultation-preview .field select:not([multiple]):not([size]),.field .phone-input select { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23525252' stroke-width='1.5' d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 16px; }
 html[data-theme=dark] select:not([multiple]):not([size]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23c6c6c6' stroke-width='1.5' d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); }
-@media (forced-colors: active) { select:not([multiple]):not([size]) { appearance: auto; background-image: none; } }
+.field .phone-input select { padding-right: 28px; background-position: right 8px center; }
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]),html[data-theme=dark] select:not([multiple]):not([size]) { appearance: auto; background-image: none; }
+}
 .notification-menu { position: relative; }
 .notification-trigger { position: relative; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; list-style: none; color: var(--ui-secondary); }
 .notification-trigger::-webkit-details-marker { display: none; }

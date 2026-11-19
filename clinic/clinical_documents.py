@@ -8,7 +8,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, KeepTogether, TopPadder
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, KeepTogether
 
 TYPE_HEADINGS = {
     "exams": "RECETA DE EXÁMENES", "medications": "RECETA MÉDICA",
@@ -59,20 +59,22 @@ def build_pdf(document):
         if value not in (None, ""):
             story.extend([p(title, "ClinicalHeading"), p(value)])
 
-    def table(rows, widths):
+    def table(rows, widths, blank_prescription=False):
+        padding = 5 if document.document_type == "medications" else 8
         result = Table([[p(cell, "ClinicalSmall") for cell in row] for row in rows], colWidths=widths, repeatRows=1, splitInRow=1, hAlign="LEFT",
-                       minRowHeights=[0] + [14 * mm] * (len(rows) - 1) if document.document_type == "medications" else None)
+                       minRowHeights=[0] + [14 * mm] * (len(rows) - 1) if blank_prescription else None)
         result.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eaf3ef")),
             ("LINEBELOW", (0, 0), (-1, 0), .7, colors.HexColor("#a8c6bb")),
             ("LINEBELOW", (0, 1), (-1, -1), .3, colors.HexColor("#e1e8e5")),
             ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 8),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 8),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), padding),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), padding),
         ]))
         return result
 
     payload = document.payload
+    professional = payload.get("professional_name") or (document.created_by.get_full_name().strip() if document.created_by else "")
     day = document.clinical_date
     snapshot = payload.get("patient_snapshot", {})
     name = snapshot.get("name", document.patient.full_name)
@@ -94,6 +96,20 @@ def build_pdf(document):
 
     if document.document_type == "medications":
         story.append(p("Receta N.º: " + document.document_number, "ClinicalSmall"))
+        signature = [Spacer(1, 15 * mm), p("__________________________")]
+        if professional:
+            signature.append(p(professional))
+        signature.append(p("Firma y sello del profesional", "ClinicalSmall"))
+        header = Table([[story, signature]], colWidths=[112 * mm, 58 * mm], hAlign="LEFT")
+        header.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (0, 0), 6 * mm),
+            ("RIGHTPADDING", (1, 0), (1, 0), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        ]))
+        story = [header]
         story.extend([p("Diagnóstico", "ClinicalHeading"), p(payload.get("diagnosis"))])
         if not payload.get("diagnosis"):
             story.append(Spacer(1, 6 * mm))
@@ -106,11 +122,10 @@ def build_pdf(document):
                 item.get("dose"), item.get("frequency"), item.get("duration"),
                 "\n".join(filter(None, [item.get("route"), item.get("instructions")])),
             ])
-        if medications:
-            story.append(table(rows, [42 * mm, 26 * mm, 22 * mm, 25 * mm, 23 * mm, 32 * mm]))
-        else:
+        if not medications:
             rows.extend([["", "", "", "", "", ""] for _ in range(3)])
-            story.append(table(rows, [42 * mm, 26 * mm, 22 * mm, 25 * mm, 23 * mm, 32 * mm]))
+        story.append(table(rows, [42 * mm, 26 * mm, 22 * mm, 25 * mm, 23 * mm, 32 * mm],
+                           blank_prescription=not medications))
         for title, key in (("Indicaciones generales", "instructions"), ("Advertencias / alergias", "warnings")):
             story.extend([p(title, "ClinicalHeading"), p(payload.get(key))])
             if not payload.get(key):
@@ -172,13 +187,7 @@ def build_pdf(document):
         section("Fecha de entrega", payload.get("delivery_date"))
         section("Observaciones", payload.get("observations"))
 
-    professional = payload.get("professional_name") or (document.created_by.get_full_name().strip() if document.created_by else "")
-    signature = [Spacer(1, 8 * mm), p("________________________________"), p(professional or ""), p("Firma y sello del profesional", "ClinicalSmall")]
-    if document.document_type == "medications":
-        signature_table = Table([[signature]], colWidths=[170 * mm])
-        signature_table.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 26 * mm)]))
-        story.append(TopPadder(signature_table))
-    else:
+    if document.document_type != "medications":
         story.append(KeepTogether([Spacer(1, 14 * mm), p("________________________________"), p(professional or "Profesional tratante"), p("Firma del profesional", "ClinicalSmall")]))
 
     def footer(canvas, doc):
